@@ -276,6 +276,15 @@ dialog::backdrop { background: #091210b8; }
 .settings-section { display: grid; gap: .875rem; }
 .settings-section + .settings-section { border-top: 1px solid var(--line); padding-top: 1rem; }
 .settings-section h2 { font-size: 1.0625rem; }
+.settings-heading { display: flex; align-items: center; }
+.help-button { width: 2.75rem; min-height: 2.75rem; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.help-button span { display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 1px solid var(--line); border-radius: 50%; background: var(--raised); font-size: .75rem; }
+.help-button:hover { background: transparent; }
+.help-button:hover span { border-color: var(--accent); color: var(--accent); }
+.desktop-option { display: flex; align-items: center; gap: .625rem; min-height: 2.75rem; }
+.desktop-option input { width: 1.125rem; height: 1.125rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+#boss-key-record[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#boss-key-hint { margin-top: .375rem; }
 .hint { font-size: .875rem; }
 .inline-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
 .import-source, #linked, #sync-form, #rename-form { display: grid; gap: .875rem; }

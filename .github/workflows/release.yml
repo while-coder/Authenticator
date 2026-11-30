@@ -1,0 +1,137 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Validate release version and updater key
+        env:
+          UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          node <<'NODE'
+          const app = require('./packages/app/package.json');
+          const config = require('./packages/app/src-tauri/tauri.conf.json');
+          if (!/^\d+\.\d+\.\d+$/.test(app.version) || config.version !== app.version ||
+              process.env.GITHUB_REF !== 'refs/tags/v' + app.version) {
+            throw new Error('Select a vX.Y.Z tag that matches the app and Tauri versions.');
+          }
+          if (!process.env.UPDATER_PUBLIC_KEY?.trim()) {
+            throw new Error('Set the TAURI_UPDATER_PUBKEY repository variable before releasing.');
+          }
+          NODE
+      - run: npm ci
+      - run: npm test
+
+  bundle:
+    needs: validate
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      # The Tauri action merges each platform into the same release asset.
+      max-parallel: 1
+      matrix:
+        include:
+          - os: windows-latest
+            args: --bundles nsis
+          - os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+          - os: ubuntu-22.04
+            args: --bundles appimage
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils
+      - run: npm ci
+      - name: Configure signed updates
+        shell: bash
+        env:
+          UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          node <<'NODE'
+          const { writeFileSync } = require('node:fs');
+          writeFileSync('packages/app/src-tauri/tauri.release.local.json', JSON.stringify({
+            bundle: { createUpdaterArtifacts: true },
+            plugins: {
+              updater: {
+                pubkey: process.env.UPDATER_PUBLIC_KEY.trim(),
+                endpoints: [process.env.GITHUB_SERVER_URL + '/' + process.env.GITHUB_REPOSITORY + '/releases/latest/download/latest.json']
+              }
+            }
+          }));
+          NODE
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          projectPath: packages/app
+          tauriScript: npm run tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: Authenticator ${{ github.ref_name }}
+          releaseDraft: true
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.local.json -- --locked
+
+  publish:
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Validate updater manifest and publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release download "$TAG" --pattern latest.json
+          node <<'NODE'
+          const { version, platforms } = require('./latest.json');
+          if ('v' + version !== process.env.TAG) throw new Error('Updater version does not match the tag.');
+          for (const key of ['windows-x86_64', 'darwin-aarch64', 'darwin-x86_64', 'linux-x86_64']) {
+            const entry = platforms?.[key];
+            if (!entry?.signature || !entry.url?.startsWith('https://')) {
+              throw new Error('Missing signed updater artifact for ' + key);
+            }
+          }
+          NODE
+          gh release edit "$TAG" --draft=false --latest

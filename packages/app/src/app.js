@@ -1,8 +1,10 @@
 import jsQR from 'jsqr';
-import { accountId, importTotpKey, normalizeAccount, parseImport, parseImportFile, totp } from './otp.js';
+import { invoke } from '@tauri-apps/api/core';
+import { accountId, formatAccountUri, importTotpKey, normalizeAccount, parseImport, parseImportFile, totp } from './otp.js';
 import { connectGist, syncGist } from './gist.js';
 import { equalRecords, isVaultChange, mergeRecords, nextTimestamp, openVault, orderedAccounts, vaultNeedsPassword } from './vault.js';
 import { setupCardDrag } from './card-drag.js';
+import { logNative } from './logger.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -622,6 +624,7 @@ $('camera').onclick = async () => {
   } catch (error) {
     if (!sameScan()) return;
     stopCamera();
+    logNative('warn', 'Camera scan failed');
     importError(error instanceof Error && !['NotAllowedError', 'NotFoundError', 'NotReadableError'].includes(error.name)
       ? error : Error('相机未能完成扫描，可选择二维码图片。'));
   }
@@ -695,6 +698,7 @@ async function runSync() {
     } catch (error) {
       if (owner !== session) return;
       syncMessage = '同步失败';
+      logNative('warn', 'Gist sync failed');
       renderSync();
       feedback('sync-feedback', error.message, true);
     }
@@ -715,28 +719,30 @@ $('export-accounts').onclick = async event => {
   const button = event.currentTarget;
   const accounts = orderedAccounts(state.records, state.order).map(record => record.account);
   if (!accounts.length) return;
-  const contents = JSON.stringify(accounts, null, 2) + '\n';
   exporting = true;
   button.disabled = true;
   feedback('export-feedback');
   try {
+    const contents = accounts.map(formatAccountUri).join('\n') + '\n';
     if (native) {
-      const { invoke } = await import('@tauri-apps/api/core');
       if (owner !== session || !await invoke('save_accounts', { contents })) return;
       if (owner === session && settingsDialog.open) feedback('export-feedback', '已导出 ' + accounts.length + ' 个账号。');
     } else {
-      const url = URL.createObjectURL(new Blob([contents], { type: 'application/json' }));
+      const url = URL.createObjectURL(new Blob([contents], { type: 'text/plain;charset=utf-8' }));
       const link = element('a');
       link.href = url;
-      link.download = 'Authenticator-accounts.json';
+      link.download = 'authenticator.txt';
       settingsDialog.append(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       feedback('export-feedback', '已发起下载。');
     }
-  } catch {
-    if (owner === session && settingsDialog.open) feedback('export-feedback', '无法保存导出文件。', true);
+  } catch (error) {
+    logNative('warn', 'Account export failed');
+    if (owner === session && settingsDialog.open) {
+      feedback('export-feedback', typeof error === 'string' ? error : '无法保存导出文件。', true);
+    }
   } finally {
     exporting = false;
     button.disabled = !state?.records.some(record => !record.deleted);
@@ -798,3 +804,9 @@ if (!native && import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 if (vaultNeedsPassword()) updateLockScreen();
 else void openSession();
+
+if (native) logNative('info', 'Application interface initialized');
+if (native && !mobileNative) {
+  void import('./desktop.js').then(({ setupDesktop }) => setupDesktop($, feedback, toast))
+    .catch(() => logNative('warn', 'Could not initialize desktop settings'));
+}

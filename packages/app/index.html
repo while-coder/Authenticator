@@ -94,12 +94,15 @@
     <div class="dialog-body">
       <section class="settings-section" aria-labelledby="export-title">
         <h2 id="export-title">导出账号</h2>
-        <p id="export-hint">JSON 文件可重新导入 Authenticator。文件包含未加密的验证码密钥，请妥善保存。</p>
-        <div class="dialog-actions"><button id="export-accounts" aria-describedby="export-hint" disabled><span data-icon="download"></span>导出 JSON</button></div>
+        <p id="export-hint">TXT 文件可重新导入 Authenticator。文件包含未加密的验证码密钥，请妥善保存。</p>
+        <div class="dialog-actions"><button id="export-accounts" aria-describedby="export-hint" disabled><span data-icon="download"></span>导出 TXT</button></div>
         <p id="export-feedback" role="status" class="form-status"></p>
       </section>
       <section class="settings-section" aria-labelledby="sync-title">
-        <h2 id="sync-title">Gist 同步</h2>
+        <div class="settings-heading">
+          <h2 id="sync-title">Gist 同步</h2>
+          <button id="gist-help" class="help-button" type="button" aria-label="如何申请 Gist" title="如何申请 Gist" aria-haspopup="dialog"><span aria-hidden="true">?</span></button>
+        </div>
         <div id="linked" hidden>
           <div class="connection"><span data-icon="sync"></span><strong>已连接</strong><a id="gist-link" target="_blank" rel="noopener noreferrer">查看 Gist</a></div>
           <p>使用期间会自动同步。在其他设备上使用同一 GitHub 账号授权，并输入同一个同步密码。</p>
@@ -116,8 +119,26 @@
           </div>
           <div class="dialog-actions"><button type="submit" class="primary">连接并同步</button></div>
         </form>
-        <div class="dialog-actions"><button id="gist-help" aria-haspopup="dialog">如何申请 Gist</button></div>
         <p id="sync-feedback" role="status" class="form-status"></p>
+      </section>
+      <section id="desktop-settings" class="settings-section" aria-labelledby="desktop-title" hidden>
+        <h2 id="desktop-title">桌面设置</h2>
+        <div>
+          <label class="desktop-option"><input id="autostart" type="checkbox" aria-describedby="autostart-status" disabled>开机自动启动</label>
+          <p id="autostart-status" role="status" class="form-status"></p>
+        </div>
+        <div>
+          <label class="desktop-option"><input id="boss-key" type="checkbox" aria-describedby="boss-key-hint boss-key-status" disabled>启用老板键</label>
+          <button id="boss-key-record" type="button" aria-label="录制老板键" aria-describedby="boss-key-hint" aria-pressed="false" disabled></button>
+          <p id="boss-key-hint" class="hint">点击录制组合键。启用后可用该组合键隐藏或恢复窗口。</p>
+          <p id="boss-key-status" role="status" class="form-status"></p>
+        </div>
+        <p id="app-version" class="hint"></p>
+        <div class="dialog-actions">
+          <button id="check-update" disabled>检查更新</button>
+          <button id="install-update" class="primary" hidden>下载并安装</button>
+        </div>
+        <p id="update-status" role="status" class="form-status"></p>
       </section>
     </div>
   </dialog>

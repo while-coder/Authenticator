@@ -75,6 +75,17 @@ function splitLabel(label, issuer = '') {
     { label: label.slice(colon + 1), issuer: issuer || label.slice(0, colon) };
 }
 
+export function formatAccountUri({ label, issuer, secret, algorithm, digits, period }) {
+  let path = encodeURIComponent(label);
+  if (issuer || label.includes(':') || label === '.' || label === '..') {
+    const prefix = issuer.includes(':') ? '' : encodeURIComponent(issuer);
+    path = prefix + ':' + path;
+  }
+  const params = new URLSearchParams({ secret, algorithm, digits, period });
+  if (issuer) params.set('issuer', issuer);
+  return 'otpauth://totp/' + path + '?' + params;
+}
+
 function parseKeyUri(url) {
   if (url.hostname !== 'totp') throw Error('此二维码不是基于时间的 TOTP 设置码。');
   const params = url.searchParams;

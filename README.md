@@ -29,21 +29,35 @@ npm run dev
 
 原生移动端使用系统相机扫描。桌面和 PWA 可以选择图片，或在浏览器和系统允许时使用相机。
 
+桌面版的「设置 → 桌面设置」提供开机自动启动和老板键。开机自动启动默认关闭。老板键默认开启，按 Windows/Linux 的 `Ctrl+Shift+H` 或 macOS 的 `⌘+Shift+H` 可隐藏或恢复窗口。点击当前快捷键可录制新组合，按 Esc 取消录制。再次启动应用也可以恢复已隐藏的窗口。Linux 全局快捷键需要 X11。
+
+原生版将诊断事件写入系统应用日志目录中的 `authenticator.log`，不记录验证码密钥、GitHub PAT 或同步密码。桌面端路径为 Windows 的 `%LOCALAPPDATA%/com.whilecode.codevault/logs`、macOS 的 `~/Library/Logs/com.whilecode.codevault`、Linux 的 `${XDG_DATA_HOME:-~/.local/share}/com.whilecode.codevault/logs`。
+
 在「添加账号」中可以导入 UTF-8 文件，也可以直接粘贴二维码截图。
 
 - TXT 每行一个 `otpauth://` 设置链接或 `otpauth-migration://` 链接。多张 Google 迁移码的链接需放在同一个文件中。
 - JSON 使用数组，每项可为上述链接字符串，或含 `label` 和 Base32 `secret` 的 TOTP 账号对象。可选字段为 `issuer`、`algorithm`、`digits` 和 `period`。
 
-在「设置 → 导出账号」保存 JSON，可用「添加账号 → 导入文件」恢复账号。导出的验证码密钥未加密，请妥善保存文件。
+在「设置 → 导出账号」导出 `authenticator.txt`。桌面版先选择导出目录，所选目录已有同名文件时会询问是否覆盖。移动版通过系统保存对话框保存，网页版由浏览器下载。文件每行一个 TOTP 设置链接，可用「添加账号 → 导入文件」恢复账号。导出的验证码密钥未加密，请妥善保存文件。
 
 ## Gist 自动同步
 
 新建本机保险库会自动打开，验证码使用保存在本机应用存储中的密钥加密。已有本机密码的保险库继续使用原密码解锁。
 
-1. 打开「设置 → Gist 同步 → 如何申请 Gist」，创建具有 Gist 读写权限的 GitHub PAT。
+1. 打开「设置」，点击「Gist 同步」旁的「?」，创建具有 Gist 读写权限的 GitHub PAT。
 2. 输入 GitHub PAT 和同步密码，点击「连接并同步」。Authenticator 会自动查找该账号已有的非公开同步 Gist（包括旧版 CodeVault 创建的备份），找不到时自动创建。
 3. 在其他设备上使用同一 GitHub 账号的 PAT 和原同步密码连接。
 
 保险库打开且应用在前台时，会在修改、恢复联网、返回窗口和每分钟自动同步。设备各写自己的加密快照，账号按最新修改或删除合并。删除记录会继续同步，历史 Gist 版本仍可能包含旧密文。云端快照使用 PBKDF2-SHA256 派生的 AES-GCM 密钥。GitHub PAT 和同步密码保存在本机加密保险库内。
 
 Microsoft Authenticator 中的普通 TOTP 账号可以在对应网站重新绑定，并导入新的设置码。微软推送、数字匹配和无密码登录仍由相应的登录流程处理。
+
+## GitHub Actions 发布
+
+CI 在推送到 `main` 和提交 PR 时运行前端测试、构建 Web/PWA，并检查 Windows Rust 工程。发布工作流从 `vX.Y.Z` 标签构建 Windows x64 NSIS 安装包、macOS 通用 DMG 和 Linux x64 AppImage。各平台先上传到 GitHub Release 草稿，更新清单通过校验后再发布。
+
+1. 使用 `npm run tauri -- signer generate --write-keys <私钥路径>` 生成 Authenticator 专用更新签名密钥，选择仓库外的私钥路径。
+2. 将公钥文件的内容写入仓库变量 `TAURI_UPDATER_PUBKEY`，将私钥文件的内容写入仓库 Secret `TAURI_SIGNING_PRIVATE_KEY`。私钥有密码时，将密码写入 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。
+3. 将 `packages/app/package.json`、`packages/app/src-tauri/tauri.conf.json` 和 `packages/app/src-tauri/Cargo.toml` 的版本设为同一个值并更新锁文件。推送匹配的 `vX.Y.Z` 标签，或从该标签手动运行 Release 工作流。
+
+发布版启动时会检查 GitHub Release，也可在「设置 → 桌面设置」手动检查。发现新版本后，由用户确认下载和安装。普通本地构建可以直接运行，应用内更新需要发布配置。macOS 的 Developer ID 签名和公证可通过工作流中的 `APPLE_*` Secrets 配置。

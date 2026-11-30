@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { accountId, encodeBase32, parseImport, parseImportFile, totp } from '../src/otp.js';
+import { accountId, encodeBase32, formatAccountUri, parseImport, parseImportFile, totp } from '../src/otp.js';
 import { connectGist, syncGist } from '../src/gist.js';
 import { deriveKey, mergeRecords, open, orderedAccounts, randomSalt, seal } from '../src/vault.js';
 
@@ -38,6 +38,18 @@ test('imports UTF-8 text and JSON account files and rejects invalid entries', ()
   assert.throws(() => parseImportFile(uri + '\ninvalid'), /第 2 项/);
   assert.throws(() => parseImportFile('{"accounts":[]}'), /数组/);
   assert.throws(() => parseImportFile('[]'), /没有账号/);
+});
+
+test('exports TXT links that restore account names and TOTP parameters', () => {
+  const accounts = [
+    example,
+    { ...example, label: '测试:用户/邮箱?x#y', issuer: '服务:研发 & 运维', algorithm: 'SHA512', digits: 8, period: 60 },
+    { ...example, label: '个人:账号', issuer: '' },
+    { ...example, label: '..', issuer: '' },
+  ];
+  const text = accounts.map(formatAccountUri).join('\n') + '\n';
+  assert.equal(text.trimEnd().split('\n').length, accounts.length);
+  assert.deepEqual(parseImportFile(text), { accounts, skipped: 0 });
 });
 
 test('Google multi-QR import preserves batch coordinates and skips HOTP', () => {

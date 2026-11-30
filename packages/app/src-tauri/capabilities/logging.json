@@ -1,0 +1,5 @@
+{
+  "identifier": "app-logging",
+  "windows": ["main"],
+  "permissions": ["log:allow-log"]
+}
