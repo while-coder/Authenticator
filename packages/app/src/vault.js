@@ -134,14 +134,14 @@ export async function openVault(password) {
   if (!automatic && typeof password !== 'string') throw Error('请输入本机保险库密码。');
   let key;
   let revision = saved;
-  let state = { device: crypto.randomUUID(), records: [], own: [], sync: null };
+  let state = { device: crypto.randomUUID(), records: [], sync: null };
   if (automatic) key = await localKey(create);
   if (!create) {
     try {
       if (!automatic) key = await deriveKey(password, header.salt);
-      const { device, records, own, sync } = await open(key, header, storageKey);
+      const { device, records, sync } = await open(key, header, storageKey);
       if (!uuid.test(device)) throw Error();
-      state = { device, records: validateRecords(records), own: validateRecords(own), sync };
+      state = { device, records: validateRecords(records), sync };
     } catch {
       throw Error(automatic ? '本机保险库已损坏。' : '密码错误，或本机保险库已损坏。');
     }

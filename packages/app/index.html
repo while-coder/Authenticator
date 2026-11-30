@@ -63,7 +63,7 @@
         </div>
         <input id="images" type="file" accept="image/*" multiple hidden>
         <input id="import-file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
-        <p id="file-hint" class="hint">支持 TXT、JSON 文件，也可直接粘贴二维码截图。</p>
+        <p id="file-hint" class="hint">支持二维码图片及 TXT、JSON 文件。</p>
         <video id="video" muted playsinline hidden></video>
       </div>
       <form id="uri-form" class="field">
@@ -107,8 +107,8 @@
             <label for="token">GitHub PAT</label><input id="token" name="token" type="password" required autocomplete="off" maxlength="512" placeholder="需具备 Gist 读写权限">
           </div>
           <div class="field">
-            <label for="sync-password">同步密码</label><input id="sync-password" name="syncPassword" type="password" required minlength="12" maxlength="256" autocomplete="off" aria-describedby="sync-hint">
-            <p id="sync-hint" class="hint">至少 12 个字符。同一 Gist 的所有设备使用同一个同步密码。</p>
+            <label for="sync-password">同步密码</label><input id="sync-password" name="syncPassword" type="password" required minlength="3" maxlength="256" autocomplete="off" aria-describedby="sync-hint">
+            <p id="sync-hint" class="hint">至少 3 个字符。同一 Gist 的所有设备使用同一个同步密码。</p>
           </div>
           <div class="dialog-actions"><button type="submit" class="primary">连接并同步</button></div>
         </form>

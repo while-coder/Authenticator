@@ -1,0 +1,13 @@
+{
+  "identifier": "github-links",
+  "windows": ["main"],
+  "permissions": [
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://github.com/settings/tokens/new[?]scopes=gist&description=Authenticator" },
+        { "url": "https://gist.github.com/*" }
+      ]
+    }
+  ]
+}

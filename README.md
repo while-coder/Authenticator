@@ -31,7 +31,7 @@ npm run dev
 
 原生版将诊断事件写入系统应用日志目录中的 `authenticator.log`，不记录验证码密钥、GitHub PAT 或同步密码。桌面端路径为 Windows 的 `%LOCALAPPDATA%/com.whilecode.authenticator/logs`、macOS 的 `~/Library/Logs/com.whilecode.authenticator`、Linux 的 `${XDG_DATA_HOME:-~/.local/share}/com.whilecode.authenticator/logs`。
 
-在「添加账号」中可以导入 UTF-8 文件，也可以直接粘贴二维码截图。
+在「添加账号」中可以导入 UTF-8 文件或粘贴二维码截图。桌面版也支持粘贴从文件管理器复制的二维码图片、TXT 和 JSON 文件。重复账号会跳过，并显示匹配的账号名和服务名。
 
 - TXT 每行一个 `otpauth://` 设置链接或 `otpauth-migration://` 链接。多张 Google 迁移码的链接需放在同一个文件中。
 - JSON 使用数组，每项可为上述链接字符串，或含 `label` 和 Base32 `secret` 的 TOTP 账号对象。可选字段为 `issuer`、`algorithm`、`digits` 和 `period`。
@@ -43,10 +43,10 @@ npm run dev
 新建本机保险库会自动打开，验证码使用保存在本机应用存储中的密钥加密。已有本机密码的保险库继续使用原密码解锁。
 
 1. 打开「设置」，点击「Gist 同步」旁的「?」，创建具有 Gist 读写权限的 GitHub PAT。
-2. 输入 GitHub PAT 和同步密码，点击「连接并同步」。Authenticator 会自动查找该账号已有的非公开同步 Gist，找不到时自动创建。
+2. 输入 GitHub PAT 和至少 3 个字符的同步密码，点击「连接并同步」。Authenticator 会自动查找该账号已有的非公开同步 Gist，找不到时自动创建。
 3. 在其他设备上使用同一 GitHub 账号的 PAT 和原同步密码连接。
 
-保险库打开且应用在前台时，会在修改、恢复联网、返回窗口和每分钟自动同步。设备各写自己的加密快照，账号按最新修改或删除合并。删除记录会继续同步，历史 Gist 版本仍可能包含旧密文。云端快照使用 PBKDF2-SHA256 派生的 AES-GCM 密钥。GitHub PAT 和同步密码保存在本机加密保险库内。
+保险库打开且应用在前台时，会在修改、恢复联网、返回窗口和每分钟自动同步。Gist 只保存一个名为 `authenticator` 的加密文件。设备下载后按最新修改或删除与本机记录合并并保存，再按需加密上传。删除记录会继续同步，历史 Gist 版本仍可能包含旧密文。云端备份使用 PBKDF2-SHA256 派生的 AES-GCM 密钥。GitHub PAT 和同步密码保存在本机加密保险库内。
 
 Microsoft Authenticator 中的普通 TOTP 账号可以在对应网站重新绑定，并导入新的设置码。微软推送、数字匹配和无密码登录仍由相应的登录流程处理。
 

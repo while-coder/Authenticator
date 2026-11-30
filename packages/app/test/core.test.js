@@ -2,10 +2,28 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { accountId, encodeBase32, formatAccountUri, parseImport, parseImportFile, totp } from '../src/otp.js';
 import { connectGist, syncGist } from '../src/gist.js';
+import { pastedImportFiles, readClipboardImages } from '../src/import-media.js';
 import { deriveKey, mergeRecords, open, orderedAccounts, randomSalt, seal } from '../src/vault.js';
 
 const encoder = new TextEncoder();
 const example = parseImport('otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXP').accounts[0];
+
+test('web clipboard accepts copied import files and picks one image per screenshot', async () => {
+  const qrFile = new File(['image'], 'QR.PNG');
+  const textFile = new File(['accounts'], 'accounts.txt');
+  const unsupported = new File(['archive'], 'archive.zip');
+  assert.deepEqual(pastedImportFiles({ files: [qrFile, textFile, unsupported], items: [] }), [qrFile, textFile]);
+  assert.deepEqual(pastedImportFiles({
+    files: [], items: [{ kind: 'file', getAsFile: () => qrFile }],
+  }), [qrFile]);
+  assert.deepEqual(await readClipboardImages({ read: async () => [
+    { types: ['text/plain'] },
+    { types: ['image/png', 'image/jpeg'], getType: async type => {
+      assert.equal(type, 'image/png');
+      return qrFile;
+    } },
+  ] }), [qrFile]);
+});
 
 test('RFC 6238 vectors for all three HMAC algorithms', async () => {
   const raw = '12345678901234567890';
@@ -97,37 +115,53 @@ test('account array order is preserved when adding, editing, and restoring accou
   assert.deepEqual(mergeRecords(initial, [alice, renamed, restored]), [renamed, charlie, alice, restored]);
 });
 
-test('Gist merges concurrent device edits and propagates deletions', async t => {
+test('Gist syncs one encrypted file and converges after concurrent edits', async t => {
   let remote;
   let creations = 0;
   let uploads = 0;
+  let concurrentReads;
   const id = 'a'.repeat(32);
-  const legacy = { id: 'e'.repeat(32), public: false, created_at: '2024-01-01', files: { authenticator: {} } };
+  const oldBackup = { id: 'e'.repeat(32), public: false, created_at: '2024-01-01', files: { 'authenticator.json': {} } };
+  const multifile = {
+    id: 'f'.repeat(32), public: false, created_at: '2024-01-01', files: { authenticator: {}, 'another-file': {} },
+  };
   t.mock.method(globalThis, 'fetch', async (url, request) => {
     assert.ok(url.startsWith('https://api.github.com/gists'));
     const data = request.body && JSON.parse(request.body);
     const endpoint = new URL(url);
     if (endpoint.searchParams.has('page')) {
       assert.equal(request.method, 'GET');
-      if (!remote) return Response.json([legacy]);
+      if (!remote) return Response.json([oldBackup, multifile]);
       const unrelated = { id: 'b'.repeat(32), public: false, files: {} };
       const newer = { ...remote, id: 'c'.repeat(32), created_at: '2026-02-01' };
       const publicGist = { ...remote, id: 'd'.repeat(32), public: true, created_at: '2025-01-01' };
       return Response.json(endpoint.searchParams.get('page') === '1'
-        ? [newer, publicGist, legacy, ...Array(97).fill(unrelated)] : [remote]);
+        ? [newer, publicGist, oldBackup, multifile, ...Array(96).fill(unrelated)] : [remote]);
     }
     if (request.method === 'POST') {
       creations++;
       assert.equal(data.public, false);
-      assert.ok(data.files['authenticator.json']);
-      assert.ok(Object.keys(data.files).some(name => /^authenticator-device-/.test(name)));
+      assert.deepEqual(Object.keys(data.files), ['authenticator']);
       remote = { id, public: false, created_at: '2026-01-01', files: data.files };
     } else if (request.method === 'PATCH') {
       uploads++;
-      assert.equal(Object.keys(data.files).length, 1);
+      assert.deepEqual(Object.keys(data.files), ['authenticator']);
+      assert.equal(typeof data.files.authenticator.content, 'string');
       Object.assign(remote.files, data.files);
     } else {
+      if (endpoint.pathname === '/gists/' + oldBackup.id) return Response.json(oldBackup);
+      if (endpoint.pathname === '/gists/' + multifile.id) return Response.json(multifile);
       assert.equal(endpoint.pathname, '/gists/' + id);
+      if (concurrentReads) {
+        const response = Response.json(remote);
+        const reads = concurrentReads;
+        if (++reads.count === 2) {
+          concurrentReads = null;
+          reads.release();
+        }
+        await reads.ready;
+        return response;
+      }
     }
     assert.doesNotMatch(JSON.stringify(remote), /JBSWY3DPEHPK3PXP|pretendTOKEN|alice/);
     return Response.json(remote);
@@ -141,27 +175,58 @@ test('Gist merges concurrent device edits and propagates deletions', async t => 
   const duplicate = { id: await accountId(duplicateAccount), at: 0, device: devices[1], deleted: false, account: duplicateAccount };
   const secondAccount = { ...example, secret: 'MFRGGZDFMZTWQ2LK', label: 'bob' };
   const second = { id: await accountId(secondAccount), at: 1, device: devices[1], deleted: false, account: secondAccount };
-  let a = await connectGist(config, { device: devices[0], records: [first], own: [first] }, cacheA);
-  const secondState = { device: devices[1], records: [duplicate, second], own: [duplicate, second] };
+  let a = await connectGist(config, { device: devices[0], records: [first] }, cacheA);
+  const secondState = { device: devices[1], records: [duplicate, second] };
+  const manifestName = 'authenticator';
+  const original = remote.files[manifestName].content;
+  for (const { id } of [oldBackup, multifile]) {
+    await assert.rejects(syncGist({ ...config, id }, secondState, cacheB), /仅包含 authenticator 文件/);
+  }
   await assert.rejects(connectGist({ ...config, password: 'incorrect password' }, secondState, {}), /保险库密码错误/);
-  let b = await connectGist(config, secondState, cacheB);
+  await assert.rejects(connectGist(config, secondState, cacheB, undefined, () => {
+    throw Error('local save failed');
+  }), /local save failed/);
+  assert.equal(uploads, 0);
+  assert.equal(remote.files[manifestName].content, original);
+  let b = await connectGist(config, secondState, cacheB, undefined, records => {
+    assert.deepEqual(records, [first, second]);
+    assert.equal(uploads, 0);
+  });
   assert.equal(b.sync.id, id);
   assert.equal(creations, 1);
   assert.deepEqual(b.records, [first, second]);
+  assert.deepEqual(Object.keys(remote.files), [manifestName]);
+  const backup = await open(cacheB.key, JSON.parse(remote.files[manifestName].content), 'authenticator.gist.v1');
+  assert.deepEqual(backup, { records: [first, second] });
   const renamed = { ...first, at: 2, account: { ...first.account, label: 'work', issuer: 'New issuer' } };
   assert.equal(await accountId(renamed.account), first.id);
-  a = await syncGist(a.sync, { ...a, records: [renamed], own: [renamed] }, cacheA);
+  a = await syncGist(a.sync, { ...a, records: [renamed] }, cacheA);
   assert.deepEqual(a.records, [renamed, second]);
   b = await syncGist(b.sync, b, cacheB);
   assert.deepEqual(b.records, [renamed, second]);
   b = await syncGist(b.sync, { ...b, records: [second, renamed] }, cacheB);
   assert.deepEqual(b.records, [second, renamed]);
   const deleted = { id: first.id, at: 3, device: devices[0], deleted: true };
-  a = await syncGist(a.sync, { ...a, records: [deleted], own: [deleted] }, cacheA);
+  a = await syncGist(a.sync, { ...a, records: [deleted] }, cacheA);
   b = await syncGist(b.sync, b, cacheB);
   assert.deepEqual(a.records, mergeRecords([second, deleted]));
   assert.deepEqual(a.records, b.records);
   assert.equal(uploads, 3);
   await assert.rejects(syncGist({ ...config, id, password: 'incorrect password' }, b, {}), /保险库密码错误/);
   assert.equal(uploads, 3);
+
+  const editedSecond = { ...second, at: 4, account: { ...second.account, label: 'changed on A' } };
+  const restoredFirst = { ...first, at: 4, device: devices[1] };
+  const { promise: ready, resolve: release } = Promise.withResolvers();
+  concurrentReads = { count: 0, ready, release };
+  [a, b] = await Promise.all([
+    syncGist(a.sync, { ...a, records: [editedSecond, deleted] }, cacheA),
+    syncGist(b.sync, { ...b, records: [second, restoredFirst] }, cacheB),
+  ]);
+  a = await syncGist(a.sync, a, cacheA);
+  b = await syncGist(b.sync, b, cacheB);
+  a = await syncGist(a.sync, a, cacheA);
+  assert.deepEqual(a.records, [editedSecond, restoredFirst]);
+  assert.deepEqual(b.records, a.records);
+  assert.deepEqual(Object.keys(remote.files), [manifestName]);
 });

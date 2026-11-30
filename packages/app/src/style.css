@@ -305,6 +305,7 @@ dialog::backdrop { background: #091210b8; }
   border-radius: .625rem;
   background: var(--raised);
 }
+#import-status { overflow-wrap: anywhere; }
 .toast {
   position: fixed;
   z-index: 2;

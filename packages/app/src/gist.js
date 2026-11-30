@@ -1,8 +1,7 @@
 import { deriveKey, equalRecords, mergeRecords, open, randomSalt, seal, validateRecords } from './vault.js';
 
-const manifestName = 'authenticator.json';
-const filenamePattern = /^authenticator-device-[0-9a-f-]{36}\.json$/;
-const manifestContext = 'authenticator.gist.v1';
+const manifestName = 'authenticator';
+const backupContext = 'authenticator.gist.v1';
 const maxFileSize = 900000;
 const pageSize = 100;
 
@@ -38,21 +37,21 @@ async function request(token, id, files, signal, page = 1) {
   return response.json();
 }
 
+function isBackupGist(gist) {
+  return gist.public === false && gist.files?.[manifestName] && Object.keys(gist.files).length === 1;
+}
+
 async function findGist(config, signal) {
   let oldest;
   for (let page = 1; ; page++) {
     const gists = await request(config.token, '', null, signal, page);
     if (!Array.isArray(gists)) throw Error('无法读取 GitHub Gist 列表。');
     for (const gist of gists) {
-      if (gist.public !== false || !gist.files?.[manifestName]) continue;
+      if (!isBackupGist(gist)) continue;
       if (!oldest || gist.created_at < oldest.created_at) oldest = gist;
     }
     if (gists.length < pageSize) return oldest ? gistId(oldest.id) : '';
   }
-}
-
-function deviceFile(device) {
-  return 'authenticator-device-' + device + '.json';
 }
 
 function jsonFile(value) {
@@ -68,23 +67,23 @@ function readFile(file) {
   return JSON.parse(file.content);
 }
 
+async function backupFile(key, salt, records) {
+  return jsonFile({ salt, ...await seal(key, { records }, backupContext) });
+}
+
 async function readRemote(config, cache, signal) {
   const remote = await request(config.token, config.id, null, signal);
-  if (remote.public !== false || remote.truncated || !remote.files) throw Error('请选择包含 Authenticator 备份的非公开 Gist。');
+  if (remote.truncated || !isBackupGist(remote)) throw Error('请选择仅包含 authenticator 文件的非公开 Gist。');
   const manifest = readFile(remote.files[manifestName]);
-  const key = await getKey(config, manifest.salt, cache);
+  const { salt } = manifest;
+  const key = await getKey(config, salt, cache);
+  let backup;
   try {
-    const metadata = await open(key, manifest, manifestContext);
-    if (metadata.format !== manifestContext) throw Error();
+    backup = await open(key, manifest, backupContext);
   } catch {
     throw Error('保险库密码错误，或 Gist 备份已损坏。');
   }
-  const snapshots = new Map();
-  for (const [name, file] of Object.entries(remote.files)) {
-    if (!filenamePattern.test(name)) continue;
-    snapshots.set(name, validateRecords(await open(key, readFile(file), name)));
-  }
-  return { key, snapshots };
+  return { key, salt, current: validateRecords(backup?.records) };
 }
 
 async function getKey(config, salt, cache) {
@@ -95,30 +94,25 @@ async function getKey(config, salt, cache) {
   return key;
 }
 
-export async function connectGist(config, state, cache, signal) {
-  const own = state.records;
+export async function connectGist(config, state, cache, signal, saveMerged) {
   const existingId = config.id || await findGist(config, signal);
-  if (existingId) return syncGist({ ...config, id: existingId }, { ...state, own }, cache, signal);
+  if (existingId) return syncGist({ ...config, id: existingId }, state, cache, signal, saveMerged);
   const salt = randomSalt();
   const key = await getKey(config, salt, null);
-  const name = deviceFile(state.device);
   const remote = await request(config.token, '', {
-    [manifestName]: jsonFile({ salt, ...await seal(key, { format: manifestContext }, manifestContext) }),
-    [name]: jsonFile(await seal(key, own, name)),
+    [manifestName]: await backupFile(key, salt, state.records),
   }, signal);
   const id = gistId(remote.id);
   Object.assign(cache, { identity: id + ':' + salt, password: config.password, key });
-  return { ...state, own, sync: { ...config, id, lastSync: Date.now() } };
+  return { ...state, sync: { ...config, id, lastSync: Date.now() } };
 }
 
-export async function syncGist(config, state, cache, signal) {
-  const { key, snapshots } = await readRemote(config, cache, signal);
-  const name = deviceFile(state.device);
-  const current = snapshots.get(name) ?? [];
-  const own = mergeRecords(current, state.own);
-  const records = mergeRecords(state.records, own, ...snapshots.values());
-  if (!equalRecords(current, own)) {
-    await request(config.token, config.id, { [name]: jsonFile(await seal(key, own, name)) }, signal);
+export async function syncGist(config, state, cache, signal, saveMerged) {
+  const { key, salt, current } = await readRemote(config, cache, signal);
+  const records = mergeRecords(state.records, current);
+  await saveMerged?.(records);
+  if (!equalRecords(current, records)) {
+    await request(config.token, config.id, { [manifestName]: await backupFile(key, salt, records) }, signal);
   }
-  return { ...state, records, own, sync: { ...config, lastSync: Date.now() } };
+  return { ...state, records, sync: { ...config, lastSync: Date.now() } };
 }

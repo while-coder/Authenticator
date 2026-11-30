@@ -1,10 +1,10 @@
-import jsQR from 'jsqr';
 import { invoke } from '@tauri-apps/api/core';
 import { accountId, formatAccountUri, importTotpKey, normalizeAccount, parseImport, parseImportFile, totp } from './otp.js';
 import { connectGist, syncGist } from './gist.js';
-import { equalRecords, isVaultChange, mergeRecords, nextTimestamp, openVault, orderedAccounts, vaultNeedsPassword } from './vault.js';
+import { decodeBytes, equalRecords, isVaultChange, mergeRecords, nextTimestamp, openVault, orderedAccounts, vaultNeedsPassword } from './vault.js';
 import { setupCardDrag } from './card-drag.js';
 import { logNative } from './logger.js';
+import { isImageFile, pastedImportFiles, readClipboardImages, readQr, readQrFile } from './import-media.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -31,6 +31,7 @@ document.querySelectorAll('[data-icon]').forEach(node => icon(node, node.dataset
 const native = Boolean(window.__TAURI_INTERNALS__);
 const mobileNative = native && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
   (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+const desktopNative = native && !mobileNative;
 const dialogs = [...document.querySelectorAll('dialog')];
 const cards = new Map();
 const grid = $('cards');
@@ -383,8 +384,7 @@ renameForm.onsubmit = async event => {
       }
       const record = { ...current, account, at: nextTimestamp(state.records), device: state.device };
       const records = mergeRecords(state.records, [record]);
-      const own = mergeRecords(state.own, [record]);
-      if (!await save(owner, { ...state, records, own })) return;
+      if (!await save(owner, { ...state, records })) return;
       renameDialog.close();
       render();
       (cards.get(record.id)?.node.querySelector('.card-rename') ?? $('search')).focus();
@@ -407,27 +407,15 @@ for (const button of document.querySelectorAll('[data-close]')) button.onclick =
 let batch = null;
 let importReadSequence = 0;
 let stream = null;
-let scanSequence = 0;
+let scanning = false;
 let cancelNativeScan = null;
 const cameraErrors = new Map([
   ['NotFoundError', '未检测到摄像头，可以选择二维码图片或粘贴截图。'],
   ['NotAllowedError', '相机访问被拒绝，请检查相机权限，或选择二维码图片。'],
   ['NotReadableError', '无法启动摄像头。请检查是否被其他应用占用，或选择二维码图片。'],
 ]);
-const canvas = document.createElement('canvas');
-const canvasContext = canvas.getContext('2d', { willReadFrequently: true });
-
-function readQr(source, width, height) {
-  const scale = Math.min(1, 1600 / Math.max(width, height));
-  canvas.width = Math.max(1, Math.round(width * scale));
-  canvas.height = Math.max(1, Math.round(height * scale));
-  canvasContext.drawImage(source, 0, 0, canvas.width, canvas.height);
-  const image = canvasContext.getImageData(0, 0, canvas.width, canvas.height);
-  return jsQR(image.data, image.width, image.height)?.data;
-}
-
 function stopCamera() {
-  scanSequence++;
+  scanning = false;
   stream?.getTracks().forEach(track => track.stop());
   stream = null;
   $('video').srcObject = null;
@@ -439,45 +427,65 @@ function stopCamera() {
   }
 }
 
-$('import-dialog').addEventListener('close', () => {
+function cancelImportRead() {
+  importReadSequence++;
   stopCamera();
+}
+
+$('import-dialog').addEventListener('close', () => {
+  cancelImportRead();
   batch = null;
   for (const form of $('import-dialog').querySelectorAll('form')) form.reset();
   $('images').value = '';
   $('import-file').value = '';
 });
 
-async function addAccounts(accounts, skipped = 0) {
+function importSummary() {
+  return { added: 0, skipped: 0, duplicateCount: 0, matches: new Set() };
+}
+
+async function addAccounts(accounts, skipped, isCurrent, summary = importSummary()) {
   const owner = session;
   await operation(async () => {
-    if (!$('import-dialog').open) return;
+    if (!$('import-dialog').open || !isCurrent()) return;
     const imported = await Promise.all(accounts.map(async account => ({ id: await accountId(account), account })));
-    if (owner !== session) return;
+    if (owner !== session || !isCurrent()) return;
     const versions = new Map(state.records.map(record => [record.id, record]));
     const records = [];
+    const duplicates = new Set();
     let at = nextTimestamp(state.records);
     for (const { id, account } of imported) {
-      if (versions.has(id) && !versions.get(id).deleted) continue;
+      const existing = versions.get(id);
+      if (existing && !existing.deleted) {
+        const { issuer, label } = existing.account;
+        duplicates.add(issuer ? issuer + ' / ' + label : label);
+        continue;
+      }
       const record = { id, at: at++, device: state.device, deleted: false, account };
       versions.set(id, record);
       records.push(record);
     }
     if (records.length && await save(owner, {
-      ...state, records: mergeRecords(state.records, records), own: mergeRecords(state.own, records),
+      ...state, records: mergeRecords(state.records, records),
     })) {
       render();
       scheduleSync();
     }
-    feedback('import-status', '已添加 ' + records.length + ' 个账号' +
-      (imported.length > records.length ? '，跳过 ' + (imported.length - records.length) + ' 个重复账号' : '') +
-      (skipped ? '，跳过 ' + skipped + ' 个不受支持的条目' : '') + '。');
+    if (!isCurrent()) return;
+    summary.added += records.length;
+    summary.skipped += skipped;
+    summary.duplicateCount += imported.length - records.length;
+    for (const match of duplicates) summary.matches.add(match);
+    feedback('import-status', '已添加 ' + summary.added + ' 个账号' +
+      (summary.duplicateCount ? '，跳过 ' + summary.duplicateCount + ' 个重复账号（匹配「' + [...summary.matches].join('」、「') + '」）' : '') +
+      (summary.skipped ? '，跳过 ' + summary.skipped + ' 个不受支持的条目' : '') + '。');
   });
 }
 
-async function importText(text) {
+async function importText(text, isCurrent, summary) {
   const { accounts, skipped, batch: part } = parseImport(text);
   if (!part || part.size === 1) {
-    await addAccounts(accounts, skipped);
+    await addAccounts(accounts, skipped, isCurrent, summary);
     return;
   }
   if (!batch || batch.id !== part.id || batch.size !== part.size) batch = { ...part, entries: new Map() };
@@ -487,8 +495,8 @@ async function importText(text) {
     return;
   }
   const entries = [...batch.entries.values()];
-  await addAccounts(entries.flatMap(entry => entry.accounts), entries.reduce((sum, entry) => sum + entry.skipped, 0));
   batch = null;
+  await addAccounts(entries.flatMap(entry => entry.accounts), entries.reduce((sum, entry) => sum + entry.skipped, 0), isCurrent, summary);
 }
 
 function importError(error) {
@@ -498,143 +506,146 @@ function importError(error) {
 
 $('uri-form').onsubmit = async event => {
   event.preventDefault();
-  try { await importText($('uri').value); event.target.reset(); } catch (error) { importError(error); }
+  const isCurrent = beginImportRead();
+  try {
+    await importText($('uri').value, isCurrent);
+    if (isCurrent()) event.target.reset();
+  } catch (error) { if (isCurrent()) importError(error); }
 };
 $('manual-form').onsubmit = async event => {
   event.preventDefault();
+  const isCurrent = beginImportRead();
   try {
     const data = Object.fromEntries(new FormData(event.target));
-    await addAccounts([normalizeAccount({ ...data, algorithm: 'SHA1', digits: 6, period: 30 })]);
-    event.target.reset();
-  } catch (error) { importError(error); }
+    await addAccounts([normalizeAccount({ ...data, algorithm: 'SHA1', digits: 6, period: 30 })], 0, isCurrent);
+    if (isCurrent()) event.target.reset();
+  } catch (error) { if (isCurrent()) importError(error); }
 };
-$('choose-image').onclick = () => $('images').click();
 function beginImportRead() {
+  cancelImportRead();
   const owner = session;
-  const sequence = ++importReadSequence;
-  stopCamera();
+  const sequence = importReadSequence;
   return () => owner && owner === session && sequence === importReadSequence && $('import-dialog').open;
 }
 
-async function importImages(files, isCurrent) {
+async function importQr(text, isCurrent, summary) {
+  if (!isCurrent() || !text) return false;
+  if (scanning) stopCamera();
+  await importText(text, isCurrent, summary);
+  return true;
+}
+
+async function importFiles(files, isCurrent) {
+  const summary = importSummary();
+  feedback('import-status', '正在读取文件…');
   for (const file of files) {
     if (!isCurrent()) break;
-    const url = URL.createObjectURL(file);
     try {
-      const image = new Image();
-      image.src = url;
-      await image.decode();
-      if (!isCurrent()) break;
-      const text = readQr(image, image.naturalWidth, image.naturalHeight);
-      if (!text) throw Error('图片中没有识别到二维码。');
-      await importText(text);
+      if (isImageFile(file)) {
+        const text = await readQrFile(file);
+        if (isCurrent() && !await importQr(text, isCurrent, summary)) throw Error('图片中没有识别到二维码。');
+      } else {
+        const limitMb = /\.json$/i.test(file.name) ? 8 : 1;
+        if (file.size > limitMb * 1024 * 1024) throw Error('导入文件不能超过 ' + limitMb + ' MB。');
+        const text = await file.text();
+        if (!isCurrent()) break;
+        const { accounts, skipped } = parseImportFile(text);
+        await addAccounts(accounts, skipped, isCurrent, summary);
+      }
     } catch (error) { if (isCurrent()) importError(error); }
-    finally { URL.revokeObjectURL(url); }
   }
 }
 
-$('images').onchange = event => {
+$('choose-image').onclick = () => $('images').click();
+$('choose-file').onclick = () => $('import-file').click();
+$('images').onchange = $('import-file').onchange = event => {
   const files = [...event.target.files];
   event.target.value = '';
-  if (files.length) void importImages(files, beginImportRead());
-};
-
-$('choose-file').onclick = () => $('import-file').click();
-$('import-file').onchange = async event => {
-  const [file] = event.target.files;
-  event.target.value = '';
-  if (!file) return;
-  const isCurrent = beginImportRead();
-  feedback('import-status', '正在读取文件…');
-  try {
-    const limitMb = /\.json$/i.test(file.name) ? 8 : 1;
-    if (file.size > limitMb * 1024 * 1024) throw Error('导入文件不能超过 ' + limitMb + ' MB。');
-    const text = await file.text();
-    if (!isCurrent()) return;
-    const { accounts, skipped } = parseImportFile(text);
-    await addAccounts(accounts, skipped);
-  } catch (error) {
-    if (isCurrent()) feedback('import-status', error.message || '无法读取文件。', true);
-  }
+  if (files.length) void importFiles(files, beginImportRead());
 };
 
 window.addEventListener('paste', event => {
   if (!session || busy || !event.clipboardData) return;
-  const clipboard = event.clipboardData;
-  const files = [...clipboard.files].filter(file => file.type.startsWith('image/'));
+  const files = pastedImportFiles(event.clipboardData);
   if (!files.length) {
-    for (const item of clipboard.items) {
-      if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
-      const file = item.getAsFile();
-      if (file) files.push(file);
+    if (desktopNative && $('import-dialog').open && !event.target?.closest?.('input, textarea, [contenteditable]')) {
+      event.preventDefault();
+      void pasteImports();
     }
+    return;
   }
-  if (!files.length) return;
   if (!$('import-dialog').open) {
     if (dialogs.some(dialog => dialog.open)) return;
     showImport();
   }
   event.preventDefault();
-  void importImages(files, beginImportRead());
+  void importFiles(files, beginImportRead());
 });
 
-$('paste-image').hidden = typeof navigator.clipboard?.read !== 'function';
-$('paste-image').onclick = async () => {
+async function readClipboardFiles() {
+  if (!desktopNative) return readClipboardImages(navigator.clipboard);
+  if (navigator.clipboard?.read) {
+    const images = await readClipboardImages(navigator.clipboard).catch(() => []);
+    if (images.length) return images;
+  }
+  const files = await invoke('read_import_clipboard');
+  return files.map(({ name, mime, data }) => new File([decodeBytes(data)], name, { type: mime }));
+}
+
+async function pasteImports() {
   const isCurrent = beginImportRead();
   try {
-    const items = await navigator.clipboard.read();
-    const images = [];
-    for (const item of items) {
-      const type = item.types.find(type => type.startsWith('image/'));
-      if (type) images.push(await item.getType(type));
-    }
+    const files = await readClipboardFiles();
     if (!isCurrent()) return;
-    if (images.length) await importImages(images, isCurrent);
-    else feedback('import-status', '剪贴板里没有图片，请先复制二维码截图。', true);
-  } catch {
-    if (isCurrent()) feedback('import-status', '无法读取剪贴板。请用系统粘贴快捷键，或选择图片。', true);
+    if (files.length) await importFiles(files, isCurrent);
+    else importError(Error('剪贴板里没有二维码图片或支持的导入文件。'));
+  } catch (error) {
+    const message = typeof error === 'string' ? error : '无法读取剪贴板，请用粘贴快捷键或选择文件。';
+    if (isCurrent()) importError(Error(message));
   }
-};
+}
+
+$('paste-image').hidden = !desktopNative && typeof navigator.clipboard?.read !== 'function';
+if (desktopNative) $('paste-image').lastChild.textContent = '粘贴截图或文件';
+$('paste-image').onclick = pasteImports;
 
 $('camera').onclick = async () => {
-  if (stream || cancelNativeScan) { stopCamera(); return; }
-  const sequence = ++scanSequence;
-  const sameScan = () => sequence === scanSequence && $('import-dialog').open;
+  if (scanning) { cancelImportRead(); return; }
+  const isCurrent = beginImportRead();
+  scanning = true;
   feedback('import-status', '正在打开相机…');
   try {
     if (mobileNative) {
       const { scan, cancel, Format, requestPermissions } = await import('@tauri-apps/plugin-barcode-scanner');
       if (await requestPermissions() !== 'granted') throw Error('请允许相机访问，或选择二维码图片。');
-      if (!sameScan()) return;
+      if (!isCurrent()) return;
       cancelNativeScan = cancel;
       const result = await scan({ formats: [Format.QRCode] });
+      if (!isCurrent()) return;
       cancelNativeScan = null;
-      if (sameScan()) await importText(result.content);
+      if (!await importQr(result.content, isCurrent)) throw Error('没有识别到二维码。');
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) throw Error('此环境无法打开相机，请选择二维码图片。');
     const active = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-    if (!sameScan()) { active.getTracks().forEach(track => track.stop()); return; }
+    if (!isCurrent()) { active.getTracks().forEach(track => track.stop()); return; }
     stream = active;
     const video = $('video');
     video.srcObject = stream;
     video.hidden = false;
     await video.play();
-    if (!sameScan()) return;
+    if (!isCurrent()) return;
     $('camera').lastChild.textContent = '关闭相机';
     feedback('import-status', '请将二维码放在相机画面中。');
     const frame = async () => {
-      if (!sameScan() || !stream) return;
+      if (!isCurrent() || !stream) return;
       try {
-        const text = video.readyState >= 2 && readQr(video, video.videoWidth, video.videoHeight);
-        if (!text) { setTimeout(frame, 175); return; }
-        stopCamera();
-        await importText(text);
-      } catch (error) { stopCamera(); importError(error); }
+        if (video.readyState < 2 || !await importQr(readQr(video), isCurrent)) setTimeout(frame, 175);
+      } catch (error) { if (isCurrent()) { stopCamera(); importError(error); } }
     };
     void frame();
   } catch (error) {
-    if (!sameScan()) return;
+    if (!isCurrent()) return;
     stopCamera();
     logNative('warn', 'Camera scan failed');
     const message = cameraErrors.get(error?.name);
@@ -649,7 +660,7 @@ $('delete-confirm').onclick = async () => {
       const id = selected;
       if (!id) return;
       const record = { id, at: nextTimestamp(state.records), device: state.device, deleted: true };
-      if (!await save(owner, { ...state, records: mergeRecords(state.records, [record]), own: mergeRecords(state.own, [record]) })) return;
+      if (!await save(owner, { ...state, records: mergeRecords(state.records, [record]) })) return;
       $('delete-dialog').close();
       render();
       scheduleSync();
@@ -696,6 +707,13 @@ function scheduleSync(delay = 1000) {
   }
 }
 
+async function saveMergedRecords(owner, records) {
+  if (owner !== session) throw Error('同步已中止。');
+  if (equalRecords(state.records, records)) return;
+  if (!await save(owner, { ...state, records })) throw Error('同步已中止。');
+  render();
+}
+
 async function runSync() {
   if (!state?.sync) return;
   await operation(async owner => {
@@ -703,12 +721,13 @@ async function runSync() {
     feedback('sync-feedback', syncMessage);
     renderSync();
     try {
-      const next = await syncRequest(signal => syncGist(state.sync, state, keyCache, signal));
+      const next = await syncRequest(signal => syncGist(state.sync, state, keyCache, signal,
+        records => saveMergedRecords(owner, records)));
       if (owner !== session) return;
-      if (!equalRecords(state.records, next.records) || !equalRecords(state.own, next.own)) await save(owner, next);
+      state = next;
       syncMessage = '已同步 · ' + new Date(next.sync.lastSync).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
       feedback('sync-feedback', syncMessage);
-      render();
+      renderSync();
     } catch (error) {
       if (owner !== session) return;
       syncMessage = '同步失败';
@@ -769,9 +788,10 @@ $('sync-form').onsubmit = async event => {
   await operation(async owner => {
     feedback('sync-feedback', '正在连接 GitHub…');
     try {
-      if (!data.token.trim() || data.syncPassword.trim().length < 12) throw Error('请输入 GitHub PAT 和至少 12 个字符的同步密码。');
+      if (!data.token.trim() || data.syncPassword.trim().length < 3) throw Error('请输入 GitHub PAT 和至少 3 个字符的同步密码。');
       const config = { token: data.token.trim(), password: data.syncPassword };
-      const next = await syncRequest(signal => connectGist(config, state, keyCache, signal));
+      const next = await syncRequest(signal => connectGist(config, state, keyCache, signal,
+        records => saveMergedRecords(owner, records)));
       if (!await save(owner, next)) return;
       event.target.reset();
       syncMessage = '已同步';
@@ -798,7 +818,7 @@ $('disconnect').onclick = async () => {
 window.addEventListener('online', () => scheduleSync(0));
 document.addEventListener('visibilitychange', () => { tick(); scheduleSync(); });
 setInterval(() => scheduleSync(0), 60000);
-window.addEventListener('pagehide', stopCamera);
+window.addEventListener('pagehide', cancelImportRead);
 $('install').onclick = async () => {
   await installPrompt?.prompt();
   installPrompt = null;
@@ -820,7 +840,7 @@ if (vaultNeedsPassword()) updateLockScreen();
 else void openSession();
 
 if (native) logNative('info', 'Application interface initialized');
-if (native && !mobileNative) {
+if (desktopNative) {
   void import('./desktop.js').then(({ setupDesktop }) => setupDesktop($, feedback, toast))
     .catch(() => logNative('warn', 'Could not initialize desktop settings'));
 }

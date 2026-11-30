@@ -5,6 +5,9 @@ use tauri_plugin_dialog::DialogExt;
 #[cfg(mobile)]
 use tauri_plugin_fs::{FsExt, OpenOptions};
 
+#[cfg(desktop)]
+mod clipboard;
+
 const EXPORT_FILENAME: &str = "authenticator.txt";
 const SAVE_ERROR: &str = "无法保存导出文件。";
 
@@ -135,6 +138,7 @@ pub fn run() {
             Ok(())
         })
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init());
 
     #[cfg(mobile)]
@@ -149,7 +153,8 @@ pub fn run() {
             .invoke_handler(tauri::generate_handler![
                 save_accounts,
                 updates_configured,
-                open_devtools
+                open_devtools,
+                clipboard::read_import_clipboard
             ]);
 
     let context = tauri::generate_context!();
