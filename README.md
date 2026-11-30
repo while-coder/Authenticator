@@ -54,6 +54,8 @@ Microsoft Authenticator 中的普通 TOTP 账号可以在对应网站重新绑�
 
 CI 在推送到 `main` 和提交 PR 时运行前端测试、构建 Web/PWA，并检查 Windows Rust 工程。发布工作流从 `vX.Y.Z` 标签构建 Windows x64 NSIS 安装包、macOS 通用 DMG 和 Linux x64 AppImage。各平台先上传到 GitHub Release 草稿，更新清单通过校验后再发布。
 
+用 `npm run release -- patch` 更新版本文件，也可指定 `minor`、`major` 或 `X.Y.Z`。提交版本改动后，运行 `npm run release`，确认后推送当前分支和版本标签。加 `--dry-run` 可以预览操作。
+
 1. 使用 `npm run tauri -- signer generate --write-keys <私钥路径>` 生成 Authenticator 专用更新签名密钥，选择仓库外的私钥路径。
 2. 将公钥文件的内容写入仓库变量 `TAURI_UPDATER_PUBKEY`，将私钥文件的内容写入仓库 Secret `TAURI_SIGNING_PRIVATE_KEY`。私钥有密码时，将密码写入 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。
 3. 将 `packages/app/package.json`、`packages/app/src-tauri/tauri.conf.json` 和 `packages/app/src-tauri/Cargo.toml` 的版本设为同一个值并更新锁文件。推送匹配的 `vX.Y.Z` 标签，或从该标签手动运行 Release 工作流。
