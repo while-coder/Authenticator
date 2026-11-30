@@ -8,6 +8,7 @@
     "preview": "npm run preview --workspace packages/app --",
     "test": "npm run test --workspace packages/app --",
     "release": "node scripts/release.cjs",
+    "sync:versions": "node scripts/sync-versions.cjs",
     "tauri": "npm run tauri --workspace packages/app --",
     "debug:app": "npm run sync:icons && cargo build --manifest-path packages/app/src-tauri/Cargo.toml --no-default-features",
     "sync:icons": "node scripts/sync-icons.cjs"
