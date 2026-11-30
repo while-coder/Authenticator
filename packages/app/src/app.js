@@ -728,7 +728,7 @@ $('export-accounts').onclick = async event => {
       const url = URL.createObjectURL(new Blob([contents], { type: 'application/json' }));
       const link = element('a');
       link.href = url;
-      link.download = 'CodeVault-accounts.json';
+      link.download = 'Authenticator-accounts.json';
       settingsDialog.append(link);
       link.click();
       link.remove();

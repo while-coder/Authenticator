@@ -9,7 +9,7 @@ async fn save_accounts(window: tauri::WebviewWindow, contents: String) -> Result
             .dialog()
             .file()
             .set_title("导出账号")
-            .set_file_name("CodeVault-accounts.json")
+            .set_file_name("Authenticator-accounts.json")
             .add_filter("JSON", &["json"]);
         #[cfg(desktop)]
         let dialog = dialog.set_parent(&window);
@@ -42,5 +42,5 @@ pub fn run() {
 
     builder
         .run(tauri::generate_context!())
-        .expect("failed to start CodeVault");
+        .expect("failed to start Authenticator");
 }

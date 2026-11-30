@@ -2,19 +2,19 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Launch CodeVault · Windows",
+      "name": "Launch Authenticator · Windows",
       "type": "cppvsdbg",
       "request": "launch",
       "preLaunchTask": "tauri:before:dev",
-      "program": "${workspaceFolder}/packages/app/src-tauri/target/debug/codevault-authenticator.exe",
+      "program": "${workspaceFolder}/packages/app/src-tauri/target/debug/authenticator.exe",
       "cwd": "${workspaceFolder}/packages/app/src-tauri"
     },
     {
-      "name": "Launch CodeVault · macOS",
+      "name": "Launch Authenticator · macOS",
       "type": "lldb",
       "request": "launch",
       "preLaunchTask": "tauri:before:dev",
-      "program": "${workspaceFolder}/packages/app/src-tauri/target/debug/codevault-authenticator",
+      "program": "${workspaceFolder}/packages/app/src-tauri/target/debug/authenticator",
       "cwd": "${workspaceFolder}/packages/app/src-tauri"
     }
   ]

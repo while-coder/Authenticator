@@ -1,4 +1,4 @@
-# CodeVault
+# Authenticator
 
 用 JavaScript 和 Web Crypto 离线生成 TOTP。支持标准设置二维码、Google Authenticator 单张与多张迁移码、图片、设置链接和手动输入。
 
@@ -25,7 +25,7 @@ npm run dev
 
 应用位于 `packages/app/`，源图标位于 `packages/icon/icon.png`。替换源图标后，在仓库根目录运行 `npm run sync:icons`，同时刷新 Tauri 和 PWA 图标。初始化移动端工程后运行同一命令，更新已生成工程内的图标。
 
-用 VS Code 打开仓库根目录，在「运行和调试」中选择对应平台的 `Launch CodeVault` 配置并按 F5。调试任务会构建 Rust 程序，再等待 Vite 在 `127.0.0.1:1428` 就绪。如果已手动运行开发服务器，请先结束该终端任务，以便 VS Code 启动自己的 Vite 任务。
+用 VS Code 打开仓库根目录，在「运行和调试」中选择对应平台的 `Launch Authenticator` 配置并按 F5。调试任务会构建 Rust 程序，再等待 Vite 在 `127.0.0.1:1428` 就绪。如果已手动运行开发服务器，请先结束该终端任务，以便 VS Code 启动自己的 Vite 任务。
 
 原生移动端使用系统相机扫描。桌面和 PWA 可以选择图片，或在浏览器和系统允许时使用相机。
 
@@ -41,7 +41,7 @@ npm run dev
 新建本机保险库会自动打开，验证码使用保存在本机应用存储中的密钥加密。已有本机密码的保险库继续使用原密码解锁。
 
 1. 打开「设置 → Gist 同步 → 如何申请 Gist」，创建具有 Gist 读写权限的 GitHub PAT。
-2. 输入 GitHub PAT 和同步密码，点击「连接并同步」。CodeVault 会自动查找该账号现有的非公开 CodeVault Gist，找不到时自动创建。
+2. 输入 GitHub PAT 和同步密码，点击「连接并同步」。Authenticator 会自动查找该账号已有的非公开同步 Gist（包括旧版 CodeVault 创建的备份），找不到时自动创建。
 3. 在其他设备上使用同一 GitHub 账号的 PAT 和原同步密码连接。
 
 保险库打开且应用在前台时，会在修改、恢复联网、返回窗口和每分钟自动同步。设备各写自己的加密快照，账号按最新修改或删除合并。删除记录会继续同步，历史 Gist 版本仍可能包含旧密文。云端快照使用 PBKDF2-SHA256 派生的 AES-GCM 密钥。GitHub PAT 和同步密码保存在本机加密保险库内。

@@ -23,7 +23,7 @@ async function request(token, id, files, signal, page = 1) {
     },
     cache: 'no-store', redirect: 'error', credentials: 'omit',
     signal,
-    body: files ? JSON.stringify(id ? { files } : { public: false, description: 'CodeVault encrypted backup', files }) : undefined,
+    body: files ? JSON.stringify(id ? { files } : { public: false, description: 'Authenticator encrypted backup', files }) : undefined,
   });
   if (!response.ok) {
     const hints = {
@@ -70,7 +70,7 @@ function readFile(file) {
 
 async function readRemote(config, cache, signal) {
   const remote = await request(config.token, config.id, null, signal);
-  if (remote.public !== false || remote.truncated || !remote.files) throw Error('请选择完整的非公开 CodeVault Gist。');
+  if (remote.public !== false || remote.truncated || !remote.files) throw Error('请选择包含 Authenticator 备份的非公开 Gist。');
   const manifest = readFile(remote.files[manifestName]);
   const key = await getKey(config, manifest.salt, cache);
   try {

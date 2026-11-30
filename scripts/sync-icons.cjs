@@ -20,7 +20,7 @@ function generateIcons(args = []) {
   });
 }
 
-const temporary = mkdtempSync(path.join(tmpdir(), 'codevault-icons-'));
+const temporary = mkdtempSync(path.join(tmpdir(), 'authenticator-icons-'));
 try {
   generateIcons(['--output', path.join(native, 'icons')]);
   // Tauri targets the generated mobile projects only when --output is omitted.

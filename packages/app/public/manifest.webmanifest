@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "CodeVault 验证器",
-  "short_name": "CodeVault",
+  "name": "Authenticator",
+  "short_name": "Authenticator",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",

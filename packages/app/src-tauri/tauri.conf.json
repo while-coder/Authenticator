@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "CodeVault",
+  "productName": "Authenticator",
   "version": "0.1.0",
   "identifier": "com.whilecode.codevault",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [{
       "label": "main",
-      "title": "CodeVault",
+      "title": "Authenticator",
       "width": 920,
       "height": 680,
       "minWidth": 360,

@@ -6,7 +6,7 @@
 
 ---
 
-**Project:** CodeVault
+**Project:** Authenticator
 **Generated:** 2026-11-30 12:25:31
 **Category:** LMS (Learning Management System)
 

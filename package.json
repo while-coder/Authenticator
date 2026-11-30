@@ -1,5 +1,5 @@
 {
-  "name": "codevault",
+  "name": "authenticator",
   "private": true,
   "workspaces": ["packages/app"],
   "scripts": {

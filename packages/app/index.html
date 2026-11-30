@@ -10,12 +10,12 @@
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <link rel="stylesheet" href="/src/style.css">
-  <title>CodeVault · 验证器</title>
+  <title>Authenticator</title>
 </head>
 <body>
   <header class="top">
     <div class="shell top-inner">
-      <div class="brand"><img src="./icon-192.png" width="40" height="40" alt=""><div><strong>CodeVault</strong><span>身份验证器</span></div></div>
+      <div class="brand"><img src="./icon-192.png" width="40" height="40" alt=""><div><strong>Authenticator</strong><span>身份验证器</span></div></div>
       <div class="top-actions">
         <button id="install" class="quiet" hidden>安装应用</button>
         <button id="lock" class="quiet" hidden>锁定</button>
@@ -94,7 +94,7 @@
     <div class="dialog-body">
       <section class="settings-section" aria-labelledby="export-title">
         <h2 id="export-title">导出账号</h2>
-        <p id="export-hint">JSON 文件可重新导入 CodeVault。文件包含未加密的验证码密钥，请妥善保存。</p>
+        <p id="export-hint">JSON 文件可重新导入 Authenticator。文件包含未加密的验证码密钥，请妥善保存。</p>
         <div class="dialog-actions"><button id="export-accounts" aria-describedby="export-hint" disabled><span data-icon="download"></span>导出 JSON</button></div>
         <p id="export-feedback" role="status" class="form-status"></p>
       </section>
@@ -106,7 +106,7 @@
           <div class="dialog-actions"><button id="disconnect" class="danger">断开同步</button><button id="dialog-sync" class="primary">立即同步</button></div>
         </div>
         <form id="sync-form">
-          <p>CodeVault 会加密验证码密钥，并自动查找或创建非公开 Gist。</p>
+          <p>Authenticator 会加密验证码密钥，并自动查找或创建非公开 Gist。</p>
           <div class="field">
             <label for="token">GitHub PAT</label><input id="token" name="token" type="password" required autocomplete="off" maxlength="512" placeholder="需具备 Gist 读写权限">
           </div>
@@ -124,12 +124,12 @@
   <dialog id="gist-help-dialog" aria-labelledby="gist-help-title">
     <header class="dialog-head"><h2 id="gist-help-title">如何申请 Gist</h2><button class="icon" aria-label="关闭" data-close data-icon="close" autofocus></button></header>
     <div class="dialog-body">
-      <p>CodeVault 会自动查找或创建非公开 Gist。先在 GitHub 创建一个个人访问令牌（PAT）来授权读写。</p>
+      <p>Authenticator 会自动查找或创建非公开 Gist。先在 GitHub 创建一个个人访问令牌（PAT）来授权读写。</p>
       <ol>
         <li>登录 GitHub，在 Tokens (classic) 中创建令牌并勾选 <code>gist</code>。如果使用 Fine-grained token，将账号的 <strong>Gists</strong> 权限设为 <strong>Read and write</strong>。</li>
         <li>生成后立即复制令牌，回到这里填写 GitHub PAT 和同步密码，再点「连接并同步」。</li>
       </ol>
-      <p><a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=CodeVault" target="_blank" rel="noopener noreferrer">打开 GitHub 令牌设置</a></p>
+      <p><a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Authenticator" target="_blank" rel="noopener noreferrer">打开 GitHub 令牌设置</a></p>
     </div>
   </dialog>
   <dialog id="rename-dialog" aria-labelledby="rename-title">
