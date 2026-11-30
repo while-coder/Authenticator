@@ -25,11 +25,12 @@ jobs:
           UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         run: |
           node <<'NODE'
-          const app = require('./packages/app/package.json');
+          const { assertVersions, readVersions } = require('./scripts/sync-versions.cjs');
+          const { files, version } = readVersions();
           const config = require('./packages/app/src-tauri/tauri.conf.json');
-          if (!/^\d+\.\d+\.\d+$/.test(app.version) || config.version !== app.version ||
-              process.env.GITHUB_REF !== 'refs/tags/v' + app.version) {
-            throw new Error('Select a vX.Y.Z tag that matches the app and Tauri versions.');
+          assertVersions(files, version);
+          if (config.version !== '../../../package.json' || process.env.GITHUB_REF !== 'refs/tags/v' + version) {
+            throw new Error('Tauri must use the root package.json version and the release tag must match it.');
           }
           if (!process.env.UPDATER_PUBLIC_KEY?.trim()) {
             throw new Error('Set the TAURI_UPDATER_PUBKEY repository variable before releasing.');

@@ -56,8 +56,10 @@ CI 在推送到 `main` 和提交 PR 时运行前端测试、构建 Web/PWA，并
 
 用 `npm run release -- patch` 更新版本文件，也可指定 `minor`、`major` 或 `X.Y.Z`。提交版本改动后，运行 `npm run release`，确认后推送当前分支和版本标签。加 `--dry-run` 可以预览操作。
 
+版本以根目录的 `package.json` 为准，Tauri 打包直接读取该版本。如果手动修改了根版本，运行 `npm run sync:versions` 将版本同步到应用清单、Cargo 清单和两个锁文件。加 `--dry-run` 可以预览改动。
+
 1. 使用 `npm run tauri -- signer generate --write-keys <私钥路径>` 生成 Authenticator 专用更新签名密钥，选择仓库外的私钥路径。
 2. 将公钥文件的内容写入仓库变量 `TAURI_UPDATER_PUBKEY`，将私钥文件的内容写入仓库 Secret `TAURI_SIGNING_PRIVATE_KEY`。私钥有密码时，将密码写入 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。
-3. 将 `packages/app/package.json`、`packages/app/src-tauri/tauri.conf.json` 和 `packages/app/src-tauri/Cargo.toml` 的版本设为同一个值并更新锁文件。推送匹配的 `vX.Y.Z` 标签，或从该标签手动运行 Release 工作流。
+3. 推送匹配根版本的 `vX.Y.Z` 标签，或从该标签手动运行 Release 工作流。
 
 发布版启动时会检查 GitHub Release，也可在「设置 → 桌面设置」手动检查。发现新版本后，由用户确认下载和安装。普通本地构建可以直接运行，应用内更新需要发布配置。macOS 的 Developer ID 签名和公证可通过工作流中的 `APPLE_*` Secrets 配置。
