@@ -150,6 +150,11 @@ label { font-weight: 600; }
 .status-strip button { flex: none; padding-inline: .625rem; }
 
 .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: .875rem; }
+.cards[data-reorderable] .card { cursor: grab; -webkit-touch-callout: none; }
+.cards[data-reorderable] .card .card-identity { user-select: none; }
+.card.is-dragging { position: relative; z-index: 2; opacity: .85; pointer-events: none; }
+.cards:has(.is-dragging), .cards:has(.is-dragging) .card { cursor: grabbing; }
+.card.is-drop-target { outline: 2px solid var(--accent); outline-offset: 2px; }
 .card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -167,6 +172,7 @@ label { font-weight: 600; }
 .card-identity h2, .card-identity p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-identity h2 { font-size: 1rem; }
 .card-identity p { margin-top: .25rem; font-size: .875rem; }
+.card-actions { display: flex; flex: none; gap: .375rem; }
 .card-remove:hover, .card-remove:focus-visible { color: var(--danger); }
 .code {
   justify-content: space-between;
@@ -219,7 +225,15 @@ label { font-weight: 600; }
 }
 .unlock-panel h1 { margin-block: 1rem .5rem; font-size: clamp(1.5rem, 5vw, 1.875rem); }
 .unlock-panel form { display: grid; gap: 1rem; margin-top: 1.25rem; }
-#unlock-copy:empty, #unlock-error:empty, .form-status:empty { display: none; }
+#unlock-copy:empty { display: none; }
+#unlock-error:empty, .form-status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .error { color: var(--danger); }
 
 dialog {
@@ -259,9 +273,12 @@ dialog::backdrop { background: #091210b8; }
 .dialog-head h2 { font-size: 1.25rem; }
 .dialog-body { display: grid; gap: 1rem; padding: var(--dialog-padding); }
 .dialog-actions { justify-content: flex-end; }
+.settings-section { display: grid; gap: .875rem; }
+.settings-section + .settings-section { border-top: 1px solid var(--line); padding-top: 1rem; }
+.settings-section h2 { font-size: 1.0625rem; }
 .hint { font-size: .875rem; }
 .inline-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
-.import-source, #linked, #sync-form { display: grid; gap: .875rem; }
+.import-source, #linked, #sync-form, #rename-form { display: grid; gap: .875rem; }
 .import-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .import-options button { justify-content: flex-start; padding-inline: .625rem; }
 .dialog-body video {

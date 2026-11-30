@@ -4,6 +4,7 @@ const manifestName = 'codevault-v1.json';
 const filenamePattern = /^codevault-device-[0-9a-f-]{36}\.json$/;
 const manifestContext = 'codevault.gist.v1';
 const maxFileSize = 900000;
+const pageSize = 100;
 
 export function gistId(input) {
   const match = input.trim().match(/^(?:https:\/\/gist\.github\.com\/[\w-]+\/)?([0-9a-f]{16,64})\/?$/i);
@@ -11,8 +12,9 @@ export function gistId(input) {
   return match[1].toLowerCase();
 }
 
-async function request(token, id, files, signal) {
-  const response = await fetch('https://api.github.com/gists' + (id ? '/' + id : ''), {
+async function request(token, id, files, signal, page = 1) {
+  const endpoint = id ? '/' + id : files ? '' : `?per_page=${pageSize}&page=${page}`;
+  const response = await fetch('https://api.github.com/gists' + endpoint, {
     method: files ? (id ? 'PATCH' : 'POST') : 'GET',
     headers: {
       Accept: 'application/vnd.github+json',
@@ -34,6 +36,19 @@ async function request(token, id, files, signal) {
     throw Error(hints[response.status] ?? 'GitHub 请求失败（' + response.status + '）。');
   }
   return response.json();
+}
+
+async function findGist(config, signal) {
+  let oldest;
+  for (let page = 1; ; page++) {
+    const gists = await request(config.token, '', null, signal, page);
+    if (!Array.isArray(gists)) throw Error('无法读取 GitHub Gist 列表。');
+    for (const gist of gists) {
+      if (gist.public !== false || !gist.files?.[manifestName]) continue;
+      if (!oldest || gist.created_at < oldest.created_at) oldest = gist;
+    }
+    if (gists.length < pageSize) return oldest ? gistId(oldest.id) : '';
+  }
 }
 
 function deviceFile(device) {
@@ -82,7 +97,8 @@ async function getKey(config, salt, cache) {
 
 export async function connectGist(config, state, cache, signal) {
   const own = state.records;
-  if (config.id) return syncGist(config, { ...state, own }, cache, signal);
+  const existingId = config.id || await findGist(config, signal);
+  if (existingId) return syncGist({ ...config, id: existingId }, { ...state, own }, cache, signal);
   const salt = randomSalt();
   const key = await getKey(config, salt, null);
   const name = deviceFile(state.device);

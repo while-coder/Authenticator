@@ -69,6 +69,15 @@ export function equalRecords(left, right) {
   return JSON.stringify(mergeRecords(left)) === JSON.stringify(mergeRecords(right));
 }
 
+export function orderedAccounts(records, order = []) {
+  const positions = new Map(order.map((id, index) => [id, index]));
+  const position = id => positions.get(id) ?? order.length;
+  return records.filter(record => !record.deleted).sort((a, b) =>
+    position(a.id) - position(b.id) ||
+    (a.account.issuer || a.account.label).localeCompare(b.account.issuer || b.account.label, 'zh-CN') ||
+    a.account.label.localeCompare(b.account.label, 'zh-CN'));
+}
+
 export function nextTimestamp(records) {
   return records.reduce((next, record) => Math.max(next, record.at + 1), Date.now());
 }
@@ -126,7 +135,7 @@ export async function openVault(password) {
   if (!automatic && typeof password !== 'string') throw Error('请输入本机保险库密码。');
   let key;
   let revision = saved;
-  let state = { device: crypto.randomUUID(), records: [], own: [], sync: null };
+  let state = { device: crypto.randomUUID(), records: [], own: [], order: [], sync: null };
   if (automatic) key = await localKey(create);
   if (!create) {
     try {
@@ -135,6 +144,7 @@ export async function openVault(password) {
       if (!uuid.test(state.device)) throw Error();
       state.records = validateRecords(state.records);
       state.own = validateRecords(state.own);
+      state.order = Array.isArray(state.order) ? [...new Set(state.order.filter(id => typeof id === 'string'))] : [];
     } catch {
       throw Error(automatic ? '本机保险库已损坏。' : '密码错误，或本机保险库已损坏。');
     }

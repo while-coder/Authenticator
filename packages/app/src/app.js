@@ -1,13 +1,16 @@
 import jsQR from 'jsqr';
 import { accountId, importTotpKey, normalizeAccount, parseImport, parseImportFile, totp } from './otp.js';
-import { connectGist, gistId, syncGist } from './gist.js';
-import { equalRecords, isVaultChange, mergeRecords, nextTimestamp, openVault, vaultNeedsPassword } from './vault.js';
+import { connectGist, syncGist } from './gist.js';
+import { equalRecords, isVaultChange, mergeRecords, nextTimestamp, openVault, orderedAccounts, vaultNeedsPassword } from './vault.js';
+import { setupCardDrag } from './card-drag.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
   shield: '<path d="M12 22s7-3 7-9V5l-7-3-7 3v8c0 6 7 9 7 9Z"/><path d="m9 12 2 2 4-4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   sync: '<path d="M20 7a8 8 0 0 0-14-2L3 8m0-5v5h5m-4 9a8 8 0 0 0 14 2l3-3m0 5v-5h-5"/>',
+  settings: '<path d="M10 3h4l.5 2.6 2 .9 2.3-1.3 2 3.5-1.9 1.8v2.2l1.9 1.8-2 3.5-2.3-1.3-2 .9L14 21h-4l-.5-2.6-2-.9-2.3 1.3-2-3.5 1.9-1.8v-2.2L3.2 9.5l2-3.5 2.3 1.3 2-.9L10 3Z"/><circle cx="12" cy="12" r="3"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M5 15v5h14v-5"/>',
   scan: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5m0-3h16"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m3 17 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1"/>',
   clipboard: '<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v13a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V7a2 2 0 0 0-2-2h-2M9 12h6m-6 4h6"/>',
@@ -15,6 +18,7 @@ const paths = {
   search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  edit: '<path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/>',
   trash: '<path d="M3 6h18m-2 0-1 14H6L5 6m4 0V3h6v3m-4 4v6m3-6v6"/>',
 };
 function icon(node, name) {
@@ -27,6 +31,11 @@ const mobileNative = native && (/Android|iPhone|iPad|iPod/i.test(navigator.userA
   (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 const dialogs = [...document.querySelectorAll('dialog')];
 const cards = new Map();
+const grid = $('cards');
+const cardDrag = setupCardDrag(grid, () => session && !busy, moveCard);
+const renameDialog = $('rename-dialog');
+const renameForm = $('rename-form');
+const settingsDialog = $('settings-dialog');
 let session = null;
 let state = null;
 let opening = false;
@@ -37,6 +46,8 @@ let network = null;
 let keyCache = {};
 let syncMessage = '';
 let selected = null;
+let renameId = null;
+let exporting = false;
 let toastTimer;
 let installPrompt;
 
@@ -71,11 +82,14 @@ function clearSession() {
   session = null;
   state = null;
   selected = null;
+  renameId = null;
   keyCache = {};
   network?.abort();
   clearTimeout(pendingSync);
   dialogs.filter(dialog => dialog.open).forEach(dialog => dialog.close());
-  $('cards').replaceChildren();
+  cardDrag.cancel();
+  grid.replaceChildren();
+  renameForm.reset();
   cards.clear();
   $('search').value = '';
   $('sync-form').reset();
@@ -99,7 +113,8 @@ async function save(owner, next) {
 
 function setBusy(value) {
   busy = value;
-  document.querySelectorAll('#import-dialog button:not([data-close]), #sync-dialog button:not([data-close]), #delete-confirm, #sync-now')
+  if (value) cardDrag.cancel();
+  document.querySelectorAll('#import-dialog button:not([data-close]), #sync-form button, #linked button, #delete-confirm, #sync-now, #rename-dialog button')
     .forEach(button => { button.disabled = value; });
 }
 
@@ -185,6 +200,19 @@ function makeCard(record) {
     label.title = account.label;
     identity.append(label);
   }
+  const rename = element('button', 'icon card-rename');
+  rename.title = '重命名 ' + account.label;
+  rename.setAttribute('aria-label', rename.title);
+  icon(rename, 'edit');
+  rename.onclick = () => {
+    if (busy) return;
+    renameId = record.id;
+    $('rename-label').value = account.label;
+    $('rename-issuer').value = account.issuer;
+    feedback('rename-feedback');
+    renameDialog.showModal();
+    $('rename-label').select();
+  };
   const remove = element('button', 'icon card-remove');
   remove.setAttribute('aria-label', '删除 ' + account.label);
   icon(remove, 'trash');
@@ -194,7 +222,9 @@ function makeCard(record) {
     $('delete-dialog').showModal();
   };
   const header = element('header');
-  header.append(identity, remove);
+  const actions = element('div', 'card-actions');
+  actions.append(rename, remove);
+  header.append(identity, actions);
   const code = element('span', 'code-value', '••••••');
   const copyIcon = element('span');
   icon(copyIcon, 'copy');
@@ -208,6 +238,8 @@ function makeCard(record) {
   const foot = element('div', 'card-foot');
   foot.append(element('span', '', '剩余时间'), left);
   const node = element('article', 'card');
+  node.dataset.id = record.id;
+  node.setAttribute('aria-label', account.issuer ? account.issuer + ' · ' + account.label : account.label);
   node.append(header, copy, progress, foot);
   const card = { node, record, key: importTotpKey(account), code, progress, left, window: -1, value: '' };
   copy.onclick = async () => {
@@ -229,11 +261,11 @@ function makeCard(record) {
 
 function render() {
   if (!state) return;
-  const all = state.records.filter(record => !record.deleted);
+  const all = orderedAccounts(state.records, state.order);
   const query = $('search').value.trim().toLowerCase();
-  const shown = all.filter(({ account }) => (account.issuer + ' ' + account.label).toLowerCase().includes(query))
-    .sort((a, b) => (a.account.issuer || a.account.label).localeCompare(b.account.issuer || b.account.label, 'zh-CN') ||
-      a.account.label.localeCompare(b.account.label, 'zh-CN'));
+  const shown = all.filter(({ account }) => (account.issuer + ' ' + account.label).toLowerCase().includes(query));
+  const reorderable = shown.length > 1;
+  grid.toggleAttribute('data-reorderable', reorderable);
   for (const id of cards.keys()) if (!shown.some(record => record.id === id)) cards.delete(id);
   const nodes = shown.map(record => {
     let card = cards.get(record.id);
@@ -241,11 +273,21 @@ function render() {
       card = makeCard(record);
       cards.set(record.id, card);
     }
+    if (reorderable) {
+      card.node.tabIndex = 0;
+      card.node.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+    } else {
+      card.node.removeAttribute('tabindex');
+      card.node.removeAttribute('aria-keyshortcuts');
+    }
     return card.node;
   });
-  const grid = $('cards');
-  if (grid.children.length !== nodes.length || nodes.some((node, index) => node !== grid.children[index])) grid.replaceChildren(...nodes);
+  if (grid.children.length !== nodes.length || nodes.some((node, index) => node !== grid.children[index])) {
+    cardDrag.cancel();
+    grid.replaceChildren(...nodes);
+  }
   $('account-count').textContent = all.length + ' 个账号';
+  $('export-accounts').disabled = exporting || all.length === 0;
   $('search-wrap').hidden = all.length === 0;
   $('empty').hidden = shown.length > 0;
   $('empty-title').textContent = all.length ? '没有找到账号' : '添加你的第一个账号';
@@ -277,6 +319,73 @@ function tick() {
 }
 setInterval(tick, 250);
 $('search').oninput = render;
+
+async function moveCard(from, to, keepFocus = false) {
+  try {
+    await operation(async owner => {
+      const visible = [...grid.children];
+      const start = visible.indexOf(from);
+      const end = visible.indexOf(to);
+      if (start < 0 || end < 0 || start === end) return;
+      const ids = visible.map(node => node.dataset.id);
+      const visibleIds = new Set(ids);
+      ids.splice(start, 1);
+      ids.splice(end, 0, from.dataset.id);
+      let next = 0;
+      const order = orderedAccounts(state.records, state.order).map(({ id }) => visibleIds.has(id) ? ids[next++] : id);
+      if (!await save(owner, { ...state, order })) return;
+      render();
+      if (keepFocus) from.focus();
+      toast('已移动到第 ' + (order.indexOf(from.dataset.id) + 1) + ' 位');
+    });
+  } catch (error) {
+    if (session) toast(error.message);
+  }
+}
+
+grid.addEventListener('keydown', event => {
+  if (!event.altKey || !event.target.matches('.card')) return;
+  const from = event.target;
+  const to = event.key === 'ArrowUp' ? from.previousElementSibling :
+    event.key === 'ArrowDown' ? from.nextElementSibling : null;
+  if (!to) return;
+  event.preventDefault();
+  void moveCard(from, to, true);
+});
+
+renameDialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+renameDialog.addEventListener('close', () => {
+  if (renameDialog.open) return;
+  renameId = null;
+  renameForm.reset();
+});
+renameForm.onsubmit = async event => {
+  event.preventDefault();
+  const { label, issuer } = Object.fromEntries(new FormData(renameForm));
+  try {
+    await operation(async owner => {
+      const current = state.records.find(record => record.id === renameId && !record.deleted);
+      if (!current || !renameDialog.open) return;
+      if (!label.trim()) throw Error('请输入账号名。');
+      const account = normalizeAccount({ ...current.account, label, issuer });
+      if (account.label === current.account.label && account.issuer === current.account.issuer) {
+        renameDialog.close();
+        return;
+      }
+      const record = { ...current, account, at: nextTimestamp(state.records), device: state.device };
+      const records = mergeRecords(state.records, [record]);
+      const own = mergeRecords(state.own, [record]);
+      if (!await save(owner, { ...state, records, own })) return;
+      renameDialog.close();
+      render();
+      (cards.get(record.id)?.node.querySelector('.card-rename') ?? $('search')).focus();
+      scheduleSync();
+      toast('名称已保存');
+    });
+  } catch (error) {
+    if (renameDialog.open) feedback('rename-feedback', error.message, true);
+  }
+};
 
 function showImport() {
   importReadSequence++;
@@ -424,7 +533,8 @@ $('import-file').onchange = async event => {
   const isCurrent = beginImportRead();
   feedback('import-status', '正在读取文件…');
   try {
-    if (file.size > 1024 * 1024) throw Error('导入文件不能超过 1 MB。');
+    const limitMb = /\.json$/i.test(file.name) ? 8 : 1;
+    if (file.size > limitMb * 1024 * 1024) throw Error('导入文件不能超过 ' + limitMb + ' MB。');
     const text = await file.text();
     if (!isCurrent()) return;
     const { accounts, skipped } = parseImportFile(text);
@@ -563,7 +673,7 @@ function scheduleSync(delay = 1000) {
   clearTimeout(pendingSync);
   if (state?.sync && navigator.onLine && document.visibilityState === 'visible') {
     pendingSync = setTimeout(() => {
-      if (busy || dialogs.some(dialog => dialog.open)) scheduleSync(1500);
+      if (busy || cardDrag.isDragging() || dialogs.some(dialog => dialog.open)) scheduleSync(1500);
       else void runSync();
     }, delay);
   }
@@ -593,10 +703,45 @@ async function runSync() {
 
 $('settings').onclick = () => {
   if (syncMessage !== '同步失败') feedback('sync-feedback');
+  feedback('export-feedback');
   renderSync();
-  $('sync-dialog').showModal();
+  settingsDialog.showModal();
 };
-$('sync-dialog').addEventListener('close', () => { $('sync-form').reset(); });
+$('gist-help').onclick = () => $('gist-help-dialog').showModal();
+settingsDialog.addEventListener('close', () => { if (!settingsDialog.open) $('sync-form').reset(); });
+$('export-accounts').onclick = async event => {
+  if (!session || exporting) return;
+  const owner = session;
+  const button = event.currentTarget;
+  const accounts = orderedAccounts(state.records, state.order).map(record => record.account);
+  if (!accounts.length) return;
+  const contents = JSON.stringify(accounts, null, 2) + '\n';
+  exporting = true;
+  button.disabled = true;
+  feedback('export-feedback');
+  try {
+    if (native) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      if (owner !== session || !await invoke('save_accounts', { contents })) return;
+      if (owner === session && settingsDialog.open) feedback('export-feedback', '已导出 ' + accounts.length + ' 个账号。');
+    } else {
+      const url = URL.createObjectURL(new Blob([contents], { type: 'application/json' }));
+      const link = element('a');
+      link.href = url;
+      link.download = 'CodeVault-accounts.json';
+      settingsDialog.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      feedback('export-feedback', '已发起下载。');
+    }
+  } catch {
+    if (owner === session && settingsDialog.open) feedback('export-feedback', '无法保存导出文件。', true);
+  } finally {
+    exporting = false;
+    button.disabled = !state?.records.some(record => !record.deleted);
+  }
+};
 $('sync-now').onclick = $('dialog-sync').onclick = runSync;
 $('sync-form').onsubmit = async event => {
   event.preventDefault();
@@ -604,8 +749,8 @@ $('sync-form').onsubmit = async event => {
   await operation(async owner => {
     feedback('sync-feedback', '正在连接 GitHub…');
     try {
-      if (!data.token.trim() || data.syncPassword.trim().length < 12) throw Error('请输入 GitHub 令牌和至少 12 个字符的保险库密码。');
-      const config = { token: data.token.trim(), password: data.syncPassword, id: data.gist.trim() ? gistId(data.gist) : '' };
+      if (!data.token.trim() || data.syncPassword.trim().length < 12) throw Error('请输入 GitHub PAT 和至少 12 个字符的同步密码。');
+      const config = { token: data.token.trim(), password: data.syncPassword };
       const next = await syncRequest(signal => connectGist(config, state, keyCache, signal));
       if (!await save(owner, next)) return;
       event.target.reset();
