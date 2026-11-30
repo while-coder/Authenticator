@@ -1,8 +1,8 @@
 import { deriveKey, equalRecords, mergeRecords, open, randomSalt, seal, validateRecords } from './vault.js';
 
-const manifestName = 'codevault-v1.json';
-const filenamePattern = /^codevault-device-[0-9a-f-]{36}\.json$/;
-const manifestContext = 'codevault.gist.v1';
+const manifestName = 'authenticator.json';
+const filenamePattern = /^authenticator-device-[0-9a-f-]{36}\.json$/;
+const manifestContext = 'authenticator.gist.v1';
 const maxFileSize = 900000;
 const pageSize = 100;
 
@@ -52,7 +52,7 @@ async function findGist(config, signal) {
 }
 
 function deviceFile(device) {
-  return 'codevault-device-' + device + '.json';
+  return 'authenticator-device-' + device + '.json';
 }
 
 function jsonFile(value) {

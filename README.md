@@ -29,9 +29,7 @@ npm run dev
 
 原生移动端使用系统相机扫描。桌面和 PWA 可以选择图片，或在浏览器和系统允许时使用相机。
 
-桌面版的「设置 → 桌面设置」提供开机自动启动和老板键。开机自动启动默认关闭。老板键默认开启，按 Windows/Linux 的 `Ctrl+Shift+H` 或 macOS 的 `⌘+Shift+H` 可隐藏或恢复窗口。点击当前快捷键可录制新组合，按 Esc 取消录制。再次启动应用也可以恢复已隐藏的窗口。Linux 全局快捷键需要 X11。
-
-原生版将诊断事件写入系统应用日志目录中的 `authenticator.log`，不记录验证码密钥、GitHub PAT 或同步密码。桌面端路径为 Windows 的 `%LOCALAPPDATA%/com.whilecode.codevault/logs`、macOS 的 `~/Library/Logs/com.whilecode.codevault`、Linux 的 `${XDG_DATA_HOME:-~/.local/share}/com.whilecode.codevault/logs`。
+原生版将诊断事件写入系统应用日志目录中的 `authenticator.log`，不记录验证码密钥、GitHub PAT 或同步密码。桌面端路径为 Windows 的 `%LOCALAPPDATA%/com.whilecode.authenticator/logs`、macOS 的 `~/Library/Logs/com.whilecode.authenticator`、Linux 的 `${XDG_DATA_HOME:-~/.local/share}/com.whilecode.authenticator/logs`。
 
 在「添加账号」中可以导入 UTF-8 文件，也可以直接粘贴二维码截图。
 
@@ -45,7 +43,7 @@ npm run dev
 新建本机保险库会自动打开，验证码使用保存在本机应用存储中的密钥加密。已有本机密码的保险库继续使用原密码解锁。
 
 1. 打开「设置」，点击「Gist 同步」旁的「?」，创建具有 Gist 读写权限的 GitHub PAT。
-2. 输入 GitHub PAT 和同步密码，点击「连接并同步」。Authenticator 会自动查找该账号已有的非公开同步 Gist（包括旧版 CodeVault 创建的备份），找不到时自动创建。
+2. 输入 GitHub PAT 和同步密码，点击「连接并同步」。Authenticator 会自动查找该账号已有的非公开同步 Gist，找不到时自动创建。
 3. 在其他设备上使用同一 GitHub 账号的 PAT 和原同步密码连接。
 
 保险库打开且应用在前台时，会在修改、恢复联网、返回窗口和每分钟自动同步。设备各写自己的加密快照，账号按最新修改或删除合并。删除记录会继续同步，历史 Gist 版本仍可能包含旧密文。云端快照使用 PBKDF2-SHA256 派生的 AES-GCM 密钥。GitHub PAT 和同步密码保存在本机加密保险库内。

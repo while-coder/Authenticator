@@ -13,6 +13,12 @@ fn updates_configured(app: tauri::AppHandle) -> bool {
     cfg!(desktop) && app.config().plugins.0.contains_key("updater")
 }
 
+#[cfg(desktop)]
+#[tauri::command]
+fn open_devtools(window: tauri::WebviewWindow) {
+    window.open_devtools();
+}
+
 #[tauri::command]
 async fn save_accounts(window: tauri::WebviewWindow, contents: String) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || save_accounts_file(&window, contents.as_bytes()))
@@ -113,7 +119,7 @@ pub fn run() {
                 ])
                 .level(log::LevelFilter::Warn)
                 .level_for(
-                    "codevault_lib",
+                    "authenticator_lib",
                     if cfg!(debug_assertions) {
                         log::LevelFilter::Debug
                     } else {
@@ -129,17 +135,22 @@ pub fn run() {
             Ok(())
         })
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![save_accounts, updates_configured]);
+        .plugin(tauri_plugin_dialog::init());
 
     #[cfg(mobile)]
-    let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    let builder = builder
+        .plugin(tauri_plugin_barcode_scanner::init())
+        .invoke_handler(tauri::generate_handler![save_accounts, updates_configured]);
 
     #[cfg(desktop)]
-    let builder = builder
-        .plugin(tauri_plugin_autostart::Builder::new().build())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .plugin(tauri_plugin_process::init());
+    let builder =
+        builder
+            .plugin(tauri_plugin_process::init())
+            .invoke_handler(tauri::generate_handler![
+                save_accounts,
+                updates_configured,
+                open_devtools
+            ]);
 
     let context = tauri::generate_context!();
     #[cfg(desktop)]
@@ -149,7 +160,5 @@ pub fn run() {
         builder
     };
 
-    builder
-        .run(context)
-        .expect("failed to start Authenticator");
+    builder.run(context).expect("failed to start Authenticator");
 }

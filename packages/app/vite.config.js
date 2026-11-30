@@ -20,7 +20,7 @@ export default defineConfig({
         version.update(name).update(asset.type === 'chunk' ? asset.code : asset.source);
       }
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: `
-const prefix = 'codevault-' + self.registration.scope + '-';
+const prefix = 'authenticator-' + self.registration.scope + '-';
 const cacheName = prefix + ${JSON.stringify(version.digest('hex'))};
 self.addEventListener('install', event => event.waitUntil(
   caches.open(cacheName).then(cache => cache.addAll(${JSON.stringify(urls)}))

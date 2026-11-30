@@ -15,10 +15,14 @@
 <body>
   <header class="top">
     <div class="shell top-inner">
-      <div class="brand"><img src="./icon-192.png" width="40" height="40" alt=""><div><strong>Authenticator</strong><span>身份验证器</span></div></div>
+      <div class="brand"><img src="./icon-192.png" width="32" height="32" alt=""><div><h1>Authenticator</h1><p id="account-count" hidden></p></div></div>
+      <div id="search-wrap" class="search" hidden><span data-icon="search"></span><input id="search" type="search" aria-label="搜索账号或服务" placeholder="搜索账号或服务"></div>
+      <div id="sync-strip" class="status-strip" hidden><span data-icon="shield"></span><span id="sync-status" role="status"></span><button id="sync-now" class="icon" data-icon="sync" aria-label="立即同步" title="立即同步" hidden></button></div>
       <div class="top-actions">
         <button id="install" class="quiet" hidden>安装应用</button>
         <button id="lock" class="quiet" hidden>锁定</button>
+        <button id="settings" class="icon" data-icon="settings" aria-label="设置" title="设置" aria-haspopup="dialog" hidden></button>
+        <button id="add" class="primary" hidden><span data-icon="plus"></span>添加账号</button>
       </div>
     </div>
   </header>
@@ -38,18 +42,7 @@
         </form>
       </div>
     </section>
-    <section id="workspace" hidden>
-      <div class="intro">
-        <div class="workspace-heading"><h1>验证码</h1><p id="account-count">0 个账号</p></div>
-        <div class="actions">
-          <button id="settings" aria-haspopup="dialog"><span data-icon="settings"></span>设置</button>
-          <button id="add" class="primary"><span data-icon="plus"></span>添加账号</button>
-        </div>
-      </div>
-      <div class="workspace-tools">
-        <div id="search-wrap" class="search" hidden><span data-icon="search"></span><input id="search" type="search" aria-label="搜索账号" placeholder="搜索账号或服务"></div>
-        <div class="status-strip"><span data-icon="shield"></span><span id="sync-status" role="status">本机加密保存</span><button id="sync-now" class="quiet" hidden>立即同步</button></div>
-      </div>
+    <section id="workspace" aria-label="验证码" hidden>
       <div id="cards" class="cards"></div>
       <div id="empty" class="empty">
         <div class="emblem" data-icon="scan"></div>
@@ -123,20 +116,11 @@
       </section>
       <section id="desktop-settings" class="settings-section" aria-labelledby="desktop-title" hidden>
         <h2 id="desktop-title">桌面设置</h2>
-        <div>
-          <label class="desktop-option"><input id="autostart" type="checkbox" aria-describedby="autostart-status" disabled>开机自动启动</label>
-          <p id="autostart-status" role="status" class="form-status"></p>
-        </div>
-        <div>
-          <label class="desktop-option"><input id="boss-key" type="checkbox" aria-describedby="boss-key-hint boss-key-status" disabled>启用老板键</label>
-          <button id="boss-key-record" type="button" aria-label="录制老板键" aria-describedby="boss-key-hint" aria-pressed="false" disabled></button>
-          <p id="boss-key-hint" class="hint">点击录制组合键。启用后可用该组合键隐藏或恢复窗口。</p>
-          <p id="boss-key-status" role="status" class="form-status"></p>
-        </div>
         <p id="app-version" class="hint"></p>
         <div class="dialog-actions">
           <button id="check-update" disabled>检查更新</button>
           <button id="install-update" class="primary" hidden>下载并安装</button>
+          <button id="open-devtools" type="button">打开调试面板</button>
         </div>
         <p id="update-status" role="status" class="form-status"></p>
       </section>

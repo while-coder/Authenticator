@@ -1,110 +1,19 @@
 import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart';
-import { register, unregister } from '@tauri-apps/plugin-global-shortcut';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check } from '@tauri-apps/plugin-updater';
 import { logNative } from './logger.js';
 
-const BOSS_KEY_STORAGE = 'authenticator.bossKeyEnabled';
-const BOSS_KEY = 'CommandOrControl+Shift+H';
-
 export function setupDesktop($, feedback, toast) {
-  $('desktop-settings').hidden = false;
-  const autostart = $('autostart');
-  const bossKey = $('boss-key');
-  const window = getCurrentWindow();
-  let togglingWindow = false;
-  let autostartBusy = false;
-
-  async function refreshAutostart() {
-    if (autostartBusy) return;
-    autostartBusy = true;
-    autostart.disabled = true;
+  $('open-devtools').onclick = async () => {
     try {
-      autostart.checked = await isEnabled();
-      feedback('autostart-status');
-      autostart.disabled = false;
+      await invoke('open_devtools');
     } catch {
-      feedback('autostart-status', '无法读取开机启动状态。', true);
-      logNative('warn', 'Could not read autostart status');
-    } finally {
-      autostartBusy = false;
-    }
-  }
-
-  autostart.onchange = async () => {
-    const enabled = autostart.checked;
-    autostartBusy = true;
-    autostart.disabled = true;
-    try {
-      await (enabled ? enable() : disable());
-      feedback('autostart-status');
-      logNative('info', enabled ? 'Autostart enabled' : 'Autostart disabled');
-    } catch {
-      autostart.checked = !enabled;
-      feedback('autostart-status', '无法修改开机启动设置。', true);
-      logNative('warn', 'Could not change autostart status');
-    } finally {
-      autostartBusy = false;
-      autostart.disabled = false;
+      toast('无法打开调试面板。');
+      logNative('warn', 'Could not open developer tools');
     }
   };
-  $('settings').addEventListener('click', refreshAutostart);
-
-  async function onShortcut(event) {
-    if (event.state !== 'Pressed' || togglingWindow) return;
-    togglingWindow = true;
-    try {
-      if (await window.isVisible()) await window.hide();
-      else {
-        await window.show();
-        await window.unminimize();
-        await window.setFocus();
-      }
-    } catch {
-      logNative('warn', 'Could not toggle the main window');
-    } finally {
-      togglingWindow = false;
-    }
-  }
-
-  async function applyBossKey(enabled, persist = false) {
-    bossKey.disabled = true;
-    try {
-      if (enabled) await register(BOSS_KEY, onShortcut);
-      else if (persist) await unregister(BOSS_KEY);
-      bossKey.checked = enabled;
-      feedback('boss-key-status');
-    } catch {
-      bossKey.checked = persist && !enabled;
-      feedback('boss-key-status', enabled ? '无法注册老板键，快捷键可能已被占用。' : '无法停用老板键。', true);
-      logNative('warn', 'Could not change global shortcut registration');
-      return;
-    } finally {
-      bossKey.disabled = false;
-    }
-    if (persist) {
-      try {
-        localStorage.setItem(BOSS_KEY_STORAGE, String(enabled));
-        logNative('info', enabled ? 'Global shortcut enabled' : 'Global shortcut disabled');
-      } catch {
-        feedback('boss-key-status', '当前设置已生效，但无法保存到下次启动。', true);
-        logNative('warn', 'Could not save global shortcut preference');
-      }
-    }
-  }
-
-  bossKey.onchange = () => void applyBossKey(bossKey.checked, true);
-  $('boss-key-combination').textContent = /Macintosh/i.test(navigator.userAgent) ? '⌘+Shift+H' : 'Ctrl+Shift+H';
-  let bossKeyEnabled = true;
-  try {
-    bossKeyEnabled = localStorage.getItem(BOSS_KEY_STORAGE) !== 'false';
-  } catch {
-    logNative('warn', 'Could not read global shortcut preference');
-  }
-  void applyBossKey(bossKeyEnabled);
+  $('desktop-settings').hidden = false;
   void setupUpdater($, feedback, toast);
 }
 

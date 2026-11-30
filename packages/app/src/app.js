@@ -69,7 +69,11 @@ function feedback(id, message = '', error = false) {
 
 function updateLockScreen() {
   const needsPassword = !session && vaultNeedsPassword();
-  $('workspace').hidden = !session;
+  for (const id of ['workspace', 'account-count', 'settings', 'add']) $(id).hidden = !session;
+  if (!session) {
+    $('search-wrap').hidden = true;
+    $('sync-strip').hidden = true;
+  }
   $('locked').hidden = Boolean(session) || (opening && !needsPassword);
   $('lock').hidden = !session?.passwordProtected;
   $('unlock-title').textContent = needsPassword ? '解锁保险库' : '打开保险库';
@@ -126,7 +130,7 @@ async function operation(action) {
   try {
     const owner = session;
     const work = () => owner === session && action(owner);
-    if (navigator.locks) await navigator.locks.request('codevault-write-v1', work);
+    if (navigator.locks) await navigator.locks.request('authenticator-write-v1', work);
     else await work();
   } finally {
     setBusy(false);
@@ -145,7 +149,7 @@ async function openSession(password) {
   feedback('unlock-error');
   try {
     const unlock = () => openVault(password);
-    session = navigator.locks ? await navigator.locks.request('codevault-write-v1', unlock) : await unlock();
+    session = navigator.locks ? await navigator.locks.request('authenticator-write-v1', unlock) : await unlock();
     state = session.state;
     delete session.state;
     $('unlock-form').reset();
@@ -216,7 +220,8 @@ function makeCard(record) {
     $('rename-label').select();
   };
   const remove = element('button', 'icon card-remove');
-  remove.setAttribute('aria-label', '删除 ' + account.label);
+  remove.title = '删除 ' + account.label;
+  remove.setAttribute('aria-label', remove.title);
   icon(remove, 'trash');
   remove.onclick = () => {
     selected = record.id;
@@ -238,11 +243,11 @@ function makeCard(record) {
   progress.setAttribute('aria-label', '验证码剩余时间');
   const left = element('span');
   const foot = element('div', 'card-foot');
-  foot.append(element('span', '', '剩余时间'), left);
+  foot.append(progress, left);
   const node = element('article', 'card');
   node.dataset.id = record.id;
   node.setAttribute('aria-label', account.issuer ? account.issuer + ' · ' + account.label : account.label);
-  node.append(header, copy, progress, foot);
+  node.append(header, copy, foot);
   const card = { node, record, key: importTotpKey(account), code, progress, left, window: -1, value: '' };
   copy.onclick = async () => {
     if (!session || card.window !== Math.floor(Date.now() / 1000 / account.period) || !card.value) return;
@@ -263,7 +268,7 @@ function makeCard(record) {
 
 function render() {
   if (!state) return;
-  const all = orderedAccounts(state.records, state.order);
+  const all = orderedAccounts(state.records);
   const query = $('search').value.trim().toLowerCase();
   const shown = all.filter(({ account }) => (account.issuer + ' ' + account.label).toLowerCase().includes(query));
   const reorderable = shown.length > 1;
@@ -333,12 +338,14 @@ async function moveCard(from, to, keepFocus = false) {
       const visibleIds = new Set(ids);
       ids.splice(start, 1);
       ids.splice(end, 0, from.dataset.id);
+      const byId = new Map(state.records.map(record => [record.id, record]));
       let next = 0;
-      const order = orderedAccounts(state.records, state.order).map(({ id }) => visibleIds.has(id) ? ids[next++] : id);
-      if (!await save(owner, { ...state, order })) return;
+      const records = state.records.map(record => visibleIds.has(record.id) ? byId.get(ids[next++]) : record);
+      if (!await save(owner, { ...state, records })) return;
       render();
       if (keepFocus) from.focus();
-      toast('已移动到第 ' + (order.indexOf(from.dataset.id) + 1) + ' 位');
+      const position = orderedAccounts(records).findIndex(record => record.id === from.dataset.id);
+      toast('已移动到第 ' + (position + 1) + ' 位');
     });
   } catch (error) {
     if (session) toast(error.message);
@@ -402,6 +409,11 @@ let importReadSequence = 0;
 let stream = null;
 let scanSequence = 0;
 let cancelNativeScan = null;
+const cameraErrors = new Map([
+  ['NotFoundError', '未检测到摄像头，可以选择二维码图片或粘贴截图。'],
+  ['NotAllowedError', '相机访问被拒绝，请检查相机权限，或选择二维码图片。'],
+  ['NotReadableError', '无法启动摄像头。请检查是否被其他应用占用，或选择二维码图片。'],
+]);
 const canvas = document.createElement('canvas');
 const canvasContext = canvas.getContext('2d', { willReadFrequently: true });
 
@@ -625,8 +637,9 @@ $('camera').onclick = async () => {
     if (!sameScan()) return;
     stopCamera();
     logNative('warn', 'Camera scan failed');
-    importError(error instanceof Error && !['NotAllowedError', 'NotFoundError', 'NotReadableError'].includes(error.name)
-      ? error : Error('相机未能完成扫描，可选择二维码图片。'));
+    const message = cameraErrors.get(error?.name);
+    const failure = error instanceof Error ? error : Error('相机未能完成扫描，可选择二维码图片。');
+    importError(message ? Error(message) : failure);
   }
 };
 
@@ -652,9 +665,10 @@ function renderSync() {
   const config = state?.sync;
   $('sync-form').hidden = Boolean(config);
   $('linked').hidden = !config;
+  $('sync-strip').hidden = !config;
   $('sync-now').hidden = !config;
   if (config) $('gist-link').href = 'https://gist.github.com/' + config.id;
-  $('sync-status').textContent = syncMessage || (config ? '自动同步已启用' : '本机加密保存');
+  $('sync-status').textContent = config ? syncMessage || '自动同步已启用' : '';
 }
 
 async function syncRequest(work) {
@@ -717,7 +731,7 @@ $('export-accounts').onclick = async event => {
   if (!session || exporting) return;
   const owner = session;
   const button = event.currentTarget;
-  const accounts = orderedAccounts(state.records, state.order).map(record => record.account);
+  const accounts = orderedAccounts(state.records).map(record => record.account);
   if (!accounts.length) return;
   exporting = true;
   button.disabled = true;

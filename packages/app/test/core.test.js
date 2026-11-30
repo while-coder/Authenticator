@@ -85,13 +85,16 @@ test('encrypted snapshots reject wrong passwords and file substitution', async (
   await assert.rejects(open(key, payload, 'device-b'));
 });
 
-test('account order preserves the default, appends new accounts, and skips deleted accounts', () => {
+test('account array order is preserved when adding, editing, and restoring accounts', () => {
   const [alice, bob, charlie, dan] = ['alice', 'bob', 'charlie', 'dan'].map(label => ({
-    id: label, account: { ...example, label },
+    id: label, at: 1, deleted: false, account: { ...example, label },
   }));
-  assert.deepEqual(orderedAccounts([charlie, alice, bob]), [alice, bob, charlie]);
-  assert.deepEqual(orderedAccounts([dan, charlie, alice, { id: bob.id, deleted: true }], [bob.id, charlie.id, alice.id]),
-    [charlie, alice, dan]);
+  const deleted = { id: bob.id, at: 2, deleted: true };
+  const initial = [dan, deleted, charlie];
+  assert.deepEqual(orderedAccounts(initial), [dan, charlie]);
+  const renamed = { ...dan, at: 2, account: { ...dan.account, label: 'Aaron' } };
+  const restored = { ...bob, at: 3 };
+  assert.deepEqual(mergeRecords(initial, [alice, renamed, restored]), [renamed, charlie, alice, restored]);
 });
 
 test('Gist merges concurrent device edits and propagates deletions', async t => {
@@ -99,22 +102,25 @@ test('Gist merges concurrent device edits and propagates deletions', async t => 
   let creations = 0;
   let uploads = 0;
   const id = 'a'.repeat(32);
+  const legacy = { id: 'e'.repeat(32), public: false, created_at: '2024-01-01', files: { authenticator: {} } };
   t.mock.method(globalThis, 'fetch', async (url, request) => {
     assert.ok(url.startsWith('https://api.github.com/gists'));
     const data = request.body && JSON.parse(request.body);
     const endpoint = new URL(url);
     if (endpoint.searchParams.has('page')) {
       assert.equal(request.method, 'GET');
-      if (!remote) return Response.json([]);
+      if (!remote) return Response.json([legacy]);
       const unrelated = { id: 'b'.repeat(32), public: false, files: {} };
       const newer = { ...remote, id: 'c'.repeat(32), created_at: '2026-02-01' };
       const publicGist = { ...remote, id: 'd'.repeat(32), public: true, created_at: '2025-01-01' };
       return Response.json(endpoint.searchParams.get('page') === '1'
-        ? [newer, publicGist, ...Array(98).fill(unrelated)] : [remote]);
+        ? [newer, publicGist, legacy, ...Array(97).fill(unrelated)] : [remote]);
     }
     if (request.method === 'POST') {
       creations++;
       assert.equal(data.public, false);
+      assert.ok(data.files['authenticator.json']);
+      assert.ok(Object.keys(data.files).some(name => /^authenticator-device-/.test(name)));
       remote = { id, public: false, created_at: '2026-01-01', files: data.files };
     } else if (request.method === 'PATCH') {
       uploads++;
@@ -131,20 +137,25 @@ test('Gist merges concurrent device edits and propagates deletions', async t => 
   const cacheA = {};
   const cacheB = {};
   const first = { id: await accountId(example), at: 1, device: devices[0], deleted: false, account: example };
+  const duplicateAccount = { ...example, label: 'personal', issuer: 'Other issuer' };
+  const duplicate = { id: await accountId(duplicateAccount), at: 0, device: devices[1], deleted: false, account: duplicateAccount };
   const secondAccount = { ...example, secret: 'MFRGGZDFMZTWQ2LK', label: 'bob' };
   const second = { id: await accountId(secondAccount), at: 1, device: devices[1], deleted: false, account: secondAccount };
   let a = await connectGist(config, { device: devices[0], records: [first], own: [first] }, cacheA);
-  const secondState = { device: devices[1], records: [second], own: [second] };
+  const secondState = { device: devices[1], records: [duplicate, second], own: [duplicate, second] };
   await assert.rejects(connectGist({ ...config, password: 'incorrect password' }, secondState, {}), /保险库密码错误/);
   let b = await connectGist(config, secondState, cacheB);
   assert.equal(b.sync.id, id);
   assert.equal(creations, 1);
-  assert.equal(b.records.length, 2);
+  assert.deepEqual(b.records, [first, second]);
   const renamed = { ...first, at: 2, account: { ...first.account, label: 'work', issuer: 'New issuer' } };
   assert.equal(await accountId(renamed.account), first.id);
   a = await syncGist(a.sync, { ...a, records: [renamed], own: [renamed] }, cacheA);
+  assert.deepEqual(a.records, [renamed, second]);
   b = await syncGist(b.sync, b, cacheB);
-  assert.deepEqual(b.records, mergeRecords([second, renamed]));
+  assert.deepEqual(b.records, [renamed, second]);
+  b = await syncGist(b.sync, { ...b, records: [second, renamed] }, cacheB);
+  assert.deepEqual(b.records, [second, renamed]);
   const deleted = { id: first.id, at: 3, device: devices[0], deleted: true };
   a = await syncGist(a.sync, { ...a, records: [deleted], own: [deleted] }, cacheA);
   b = await syncGist(b.sync, b, cacheB);

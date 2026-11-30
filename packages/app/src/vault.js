@@ -1,6 +1,6 @@
 import { normalizeAccount } from './otp.js';
 
-const storageKey = 'codevault.local.v1';
+const storageKey = 'authenticator.local.v1';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const iterations = 600000;
@@ -56,26 +56,25 @@ export function validateRecords(records) {
 
 export function mergeRecords(...sets) {
   const merged = new Map();
+  const activeIds = new Set();
   for (const record of sets.flat()) {
+    if (!record.deleted) activeIds.add(record.id);
     const existing = merged.get(record.id);
     if (!existing || record.at > existing.at ||
       (record.at === existing.at && (Number(record.deleted) - Number(existing.deleted) ||
         record.device.localeCompare(existing.device)) > 0)) merged.set(record.id, record);
   }
-  return [...merged.values()].sort((a, b) => a.id.localeCompare(b.id));
+  const active = orderedAccounts([...activeIds].map(id => merged.get(id)));
+  return active.concat([...merged.values()].filter(record => record.deleted));
 }
 
 export function equalRecords(left, right) {
-  return JSON.stringify(mergeRecords(left)) === JSON.stringify(mergeRecords(right));
+  const byId = records => mergeRecords(records).sort((a, b) => a.id.localeCompare(b.id));
+  return JSON.stringify(byId(left)) === JSON.stringify(byId(right));
 }
 
-export function orderedAccounts(records, order = []) {
-  const positions = new Map(order.map((id, index) => [id, index]));
-  const position = id => positions.get(id) ?? order.length;
-  return records.filter(record => !record.deleted).sort((a, b) =>
-    position(a.id) - position(b.id) ||
-    (a.account.issuer || a.account.label).localeCompare(b.account.issuer || b.account.label, 'zh-CN') ||
-    a.account.label.localeCompare(b.account.label, 'zh-CN'));
+export function orderedAccounts(records) {
+  return records.filter(record => !record.deleted);
 }
 
 export function nextTimestamp(records) {
@@ -135,16 +134,14 @@ export async function openVault(password) {
   if (!automatic && typeof password !== 'string') throw Error('请输入本机保险库密码。');
   let key;
   let revision = saved;
-  let state = { device: crypto.randomUUID(), records: [], own: [], order: [], sync: null };
+  let state = { device: crypto.randomUUID(), records: [], own: [], sync: null };
   if (automatic) key = await localKey(create);
   if (!create) {
     try {
       if (!automatic) key = await deriveKey(password, header.salt);
-      state = await open(key, header, storageKey);
-      if (!uuid.test(state.device)) throw Error();
-      state.records = validateRecords(state.records);
-      state.own = validateRecords(state.own);
-      state.order = Array.isArray(state.order) ? [...new Set(state.order.filter(id => typeof id === 'string'))] : [];
+      const { device, records, own, sync } = await open(key, header, storageKey);
+      if (!uuid.test(device)) throw Error();
+      state = { device, records: validateRecords(records), own: validateRecords(own), sync };
     } catch {
       throw Error(automatic ? '本机保险库已损坏。' : '密码错误，或本机保险库已损坏。');
     }
