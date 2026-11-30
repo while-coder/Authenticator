@@ -58,8 +58,8 @@ CI 在 PR 事件上运行前端测试、构建 Web/PWA，并检查 Windows Rust 
 
 版本以根目录的 `package.json` 为准，Tauri 打包直接读取该版本。如果手动修改了根版本，运行 `npm run sync:versions` 将版本同步到应用清单、Cargo 清单和两个锁文件。加 `--dry-run` 可以预览改动。
 
-1. 使用 `npm run tauri -- signer generate --write-keys <私钥路径>` 生成 Authenticator 专用更新签名密钥，选择仓库外的私钥路径。
-2. 在仓库的 Actions Secret `BUILD_SIGNING_JSON` 中添加 `TAURI_UPDATER_PUBKEY`，值为公钥文件的内容。同一个 JSON 可设置 `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，这两个字段缺省时沿用同名的独立 Secret。没有密码的私钥无需设置密码。
+1. 更新公钥位于 `packages/app/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，当前与 wmdebugger 和 sbox 共用。
+2. 在仓库的 Actions Secret `BUILD_SIGNING_JSON` 中设置与公钥配对的 `TAURI_SIGNING_PRIVATE_KEY`。私钥有密码时也设置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。缺省时沿用同名的独立 Secret。
 3. 推送匹配根版本的 `vX.Y.Z` 标签，或从该标签手动运行 Release 工作流。
 
-发布版启动时会检查 GitHub Release，也可在「设置 → 桌面设置」手动检查。发现新版本后，由用户确认下载和安装。普通本地构建可以直接运行，应用内更新需要发布配置。macOS 的 Developer ID 签名和公证可通过工作流中的 `APPLE_*` Secrets 配置。
+桌面版启动时会检查 GitHub Release，也可在「设置 → 桌面设置」手动检查。发现新版本后，由用户确认下载和安装。macOS 的 Developer ID 签名和公证可通过工作流中的 `APPLE_*` Secrets 配置。

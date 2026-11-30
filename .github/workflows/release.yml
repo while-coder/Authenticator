@@ -20,9 +20,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: Validate release version and updater key
-        env:
-          BUILD_SIGNING_JSON: ${{ secrets.BUILD_SIGNING_JSON }}
+      - name: Validate release version
         run: |
           node <<'NODE'
           const { assertVersions, readVersions } = require('./scripts/sync-versions.cjs');
@@ -31,23 +29,6 @@ jobs:
           assertVersions(files, version);
           if (config.version !== '../../../package.json' || process.env.GITHUB_REF !== 'refs/tags/v' + version) {
             throw new Error('Tauri must use the root package.json version and the release tag must match it.');
-          }
-          let signing;
-          try {
-            signing = JSON.parse(process.env.BUILD_SIGNING_JSON || '{}');
-          } catch {
-            throw new Error('BUILD_SIGNING_JSON must contain valid JSON.');
-          }
-          if (!signing || typeof signing !== 'object' || Array.isArray(signing)) {
-            throw new Error('BUILD_SIGNING_JSON must contain a JSON object.');
-          }
-          if (typeof signing.TAURI_UPDATER_PUBKEY !== 'string' || !signing.TAURI_UPDATER_PUBKEY.trim()) {
-            throw new Error('Set TAURI_UPDATER_PUBKEY in the BUILD_SIGNING_JSON Actions secret.');
-          }
-          for (const key of ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']) {
-            if (signing[key] !== undefined && typeof signing[key] !== 'string') {
-              throw new Error(`${key} in BUILD_SIGNING_JSON must be a string.`);
-            }
           }
           NODE
       - run: npm ci
@@ -85,36 +66,38 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils
       - run: npm ci
-      - name: Configure signed updates
+      - name: Prepare updater signing
         shell: bash
         env:
           BUILD_SIGNING_JSON: ${{ secrets.BUILD_SIGNING_JSON }}
         run: |
           node <<'NODE'
           const { writeFileSync } = require('node:fs');
-          const signing = JSON.parse(process.env.BUILD_SIGNING_JSON);
+          let signing;
+          try {
+            signing = JSON.parse(process.env.BUILD_SIGNING_JSON || '{}');
+          } catch {
+            throw new Error('BUILD_SIGNING_JSON must contain valid JSON.');
+          }
+          if (!signing || typeof signing !== 'object' || Array.isArray(signing)) {
+            throw new Error('BUILD_SIGNING_JSON must contain a JSON object.');
+          }
           for (const key of ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']) {
             const value = signing[key];
-            if (value) {
-              const escaped = value.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-              process.stdout.write(`::add-mask::${escaped}\n`);
-            }
+            if (value === undefined || value === '') continue;
+            if (typeof value !== 'string') throw new Error(`${key} in BUILD_SIGNING_JSON must be a string.`);
+            const escaped = value.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+            process.stdout.write(`::add-mask::${escaped}\n`);
           }
           writeFileSync('packages/app/src-tauri/tauri.release.local.json', JSON.stringify({
-            bundle: { createUpdaterArtifacts: true },
-            plugins: {
-              updater: {
-                pubkey: signing.TAURI_UPDATER_PUBKEY.trim(),
-                endpoints: [process.env.GITHUB_SERVER_URL + '/' + process.env.GITHUB_REPOSITORY + '/releases/latest/download/latest.json']
-              }
-            }
+            bundle: { createUpdaterArtifacts: true }
           }));
           NODE
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ fromJSON(secrets.BUILD_SIGNING_JSON).TAURI_SIGNING_PRIVATE_KEY || secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ fromJSON(secrets.BUILD_SIGNING_JSON).TAURI_SIGNING_PRIVATE_KEY_PASSWORD || secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ fromJSON(secrets.BUILD_SIGNING_JSON || '{}').TAURI_SIGNING_PRIVATE_KEY || secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ fromJSON(secrets.BUILD_SIGNING_JSON || '{}').TAURI_SIGNING_PRIVATE_KEY_PASSWORD || secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -137,6 +120,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -149,11 +133,20 @@ jobs:
           gh release download "$TAG" --pattern latest.json
           node <<'NODE'
           const { version, platforms } = require('./latest.json');
+          const { plugins } = require('./packages/app/src-tauri/tauri.conf.json');
           if ('v' + version !== process.env.TAG) throw new Error('Updater version does not match the tag.');
+          // Minisign puts the 8-byte signing key ID immediately after its 2-byte algorithm.
+          const pubkey = Buffer.from(Buffer.from(plugins.updater.pubkey, 'base64').toString().split('\n')[1], 'base64');
           for (const key of ['windows-x86_64', 'darwin-aarch64', 'darwin-x86_64', 'linux-x86_64']) {
             const entry = platforms?.[key];
             if (!entry?.signature || !entry.url?.startsWith('https://')) {
               throw new Error('Missing signed updater artifact for ' + key);
+            }
+            const signatureLine = Buffer.from(entry.signature, 'base64').toString().split('\n')[1] || '';
+            const signature = Buffer.from(signatureLine, 'base64');
+            if (pubkey.length !== 42 || signature.length !== 74 ||
+                !signature.subarray(2, 10).equals(pubkey.subarray(2, 10))) {
+              throw new Error('The updater signature for ' + key + ' was not made with the configured signing key.');
             }
           }
           NODE
