@@ -52,14 +52,14 @@ Microsoft Authenticator 中的普通 TOTP 账号可以在对应网站重新绑�
 
 ## GitHub Actions 发布
 
-CI 在推送到 `main` 和提交 PR 时运行前端测试、构建 Web/PWA，并检查 Windows Rust 工程。发布工作流从 `vX.Y.Z` 标签构建 Windows x64 NSIS 安装包、macOS 通用 DMG 和 Linux x64 AppImage。各平台先上传到 GitHub Release 草稿，更新清单通过校验后再发布。
+CI 在 PR 事件上运行前端测试、构建 Web/PWA，并检查 Windows Rust 工程。发布工作流从 `vX.Y.Z` 标签构建 Windows x64 NSIS 安装包、macOS 通用 DMG 和 Linux x64 AppImage。各平台先上传到 GitHub Release 草稿，更新清单通过校验后再发布。
 
-用 `npm run release -- patch` 预览目标版本，按回车后更新并同步版本文件，也可指定 `minor`、`major` 或 `X.Y.Z`。提交版本改动后，运行 `npm run release`。新标签按回车确认推送，已有标签输入 `y` 确认替换。发布会推送当前分支和版本标签，加 `--dry-run` 可以预览操作。
+用 `npm run release -- patch` 查看目标版本，按回车后更新并同步版本文件，也可指定 `minor`、`major` 或 `X.Y.Z`。省略参数时使用当前根版本。版本文件有改动时，提交后再运行 `npm run release`。新标签按回车确认推送，已有标签输入 `y` 确认替换。发布命令同时推送当前分支和版本标签，由标签触发 Release。加 `--dry-run` 可以预演操作。
 
 版本以根目录的 `package.json` 为准，Tauri 打包直接读取该版本。如果手动修改了根版本，运行 `npm run sync:versions` 将版本同步到应用清单、Cargo 清单和两个锁文件。加 `--dry-run` 可以预览改动。
 
 1. 使用 `npm run tauri -- signer generate --write-keys <私钥路径>` 生成 Authenticator 专用更新签名密钥，选择仓库外的私钥路径。
-2. 将公钥文件的内容写入仓库变量 `TAURI_UPDATER_PUBKEY`，将私钥文件的内容写入仓库 Secret `TAURI_SIGNING_PRIVATE_KEY`。私钥有密码时，将密码写入 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。
+2. 在仓库的 Actions Secret `BUILD_SIGNING_JSON` 中添加 `TAURI_UPDATER_PUBKEY`，值为公钥文件的内容。同一个 JSON 可设置 `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，这两个字段缺省时沿用同名的独立 Secret。没有密码的私钥无需设置密码。
 3. 推送匹配根版本的 `vX.Y.Z` 标签，或从该标签手动运行 Release 工作流。
 
 发布版启动时会检查 GitHub Release，也可在「设置 → 桌面设置」手动检查。发现新版本后，由用户确认下载和安装。普通本地构建可以直接运行，应用内更新需要发布配置。macOS 的 Developer ID 签名和公证可通过工作流中的 `APPLE_*` Secrets 配置。

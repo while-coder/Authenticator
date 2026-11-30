@@ -22,7 +22,7 @@ jobs:
           node-version: 24
       - name: Validate release version and updater key
         env:
-          UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          BUILD_SIGNING_JSON: ${{ secrets.BUILD_SIGNING_JSON }}
         run: |
           node <<'NODE'
           const { assertVersions, readVersions } = require('./scripts/sync-versions.cjs');
@@ -32,8 +32,22 @@ jobs:
           if (config.version !== '../../../package.json' || process.env.GITHUB_REF !== 'refs/tags/v' + version) {
             throw new Error('Tauri must use the root package.json version and the release tag must match it.');
           }
-          if (!process.env.UPDATER_PUBLIC_KEY?.trim()) {
-            throw new Error('Set the TAURI_UPDATER_PUBKEY repository variable before releasing.');
+          let signing;
+          try {
+            signing = JSON.parse(process.env.BUILD_SIGNING_JSON || '{}');
+          } catch {
+            throw new Error('BUILD_SIGNING_JSON must contain valid JSON.');
+          }
+          if (!signing || typeof signing !== 'object' || Array.isArray(signing)) {
+            throw new Error('BUILD_SIGNING_JSON must contain a JSON object.');
+          }
+          if (typeof signing.TAURI_UPDATER_PUBKEY !== 'string' || !signing.TAURI_UPDATER_PUBKEY.trim()) {
+            throw new Error('Set TAURI_UPDATER_PUBKEY in the BUILD_SIGNING_JSON Actions secret.');
+          }
+          for (const key of ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']) {
+            if (signing[key] !== undefined && typeof signing[key] !== 'string') {
+              throw new Error(`${key} in BUILD_SIGNING_JSON must be a string.`);
+            }
           }
           NODE
       - run: npm ci
@@ -74,15 +88,23 @@ jobs:
       - name: Configure signed updates
         shell: bash
         env:
-          UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          BUILD_SIGNING_JSON: ${{ secrets.BUILD_SIGNING_JSON }}
         run: |
           node <<'NODE'
           const { writeFileSync } = require('node:fs');
+          const signing = JSON.parse(process.env.BUILD_SIGNING_JSON);
+          for (const key of ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']) {
+            const value = signing[key];
+            if (value) {
+              const escaped = value.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+              process.stdout.write(`::add-mask::${escaped}\n`);
+            }
+          }
           writeFileSync('packages/app/src-tauri/tauri.release.local.json', JSON.stringify({
             bundle: { createUpdaterArtifacts: true },
             plugins: {
               updater: {
-                pubkey: process.env.UPDATER_PUBLIC_KEY.trim(),
+                pubkey: signing.TAURI_UPDATER_PUBKEY.trim(),
                 endpoints: [process.env.GITHUB_SERVER_URL + '/' + process.env.GITHUB_REPOSITORY + '/releases/latest/download/latest.json']
               }
             }
@@ -91,8 +113,8 @@ jobs:
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ fromJSON(secrets.BUILD_SIGNING_JSON).TAURI_SIGNING_PRIVATE_KEY || secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ fromJSON(secrets.BUILD_SIGNING_JSON).TAURI_SIGNING_PRIVATE_KEY_PASSWORD || secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
