@@ -1,0 +1,47 @@
+# CodeVault
+
+用 JavaScript 和 Web Crypto 离线生成 TOTP。支持标准设置二维码、Google Authenticator 单张与多张迁移码、图片、设置链接和手动输入。
+
+## 本地运行
+
+```sh
+npm ci
+npm test
+npm run dev
+```
+
+打开 `http://127.0.0.1:1428`。要测试 PWA 的离线模式，运行 `npm run build` 和 `npm run preview`。上线时把 `dist/` 部署到 HTTPS 静态站点。PWA 安装入口由浏览器提供，iPhone 可用 Safari 的「添加到主屏幕」。
+
+## 原生应用
+
+应用逻辑和界面共用同一套 JavaScript。Tauri 提供 Windows、macOS、Linux、Android 和 iOS 外壳。先安装对应平台的 [Tauri 构建依赖](https://v2.tauri.app/start/prerequisites/)。
+原生 Apple 构建以 macOS 12.3 和 iOS 15.4 为运行版本下限，以支持 WebView 的对话框和加密 API。
+
+| 目标 | 构建方式 |
+| --- | --- |
+| Windows、macOS、Linux | 在对应系统运行 `npm run tauri -- build` |
+| Android | 设置 Android SDK、NDK 和 JDK，运行 `npm run tauri -- android init`，生成图标后运行 `npm run tauri -- android build --apk` |
+| iOS | 在 macOS 安装 Xcode，运行 `npm run tauri -- ios init`，生成图标并配置 Apple 签名，然后运行 `npm run tauri -- ios build` |
+
+应用位于 `packages/app/`，源图标位于 `packages/icon/icon.png`。替换源图标后，在仓库根目录运行 `npm run sync:icons`，同时刷新 Tauri 和 PWA 图标。初始化移动端工程后运行同一命令，更新已生成工程内的图标。
+
+用 VS Code 打开仓库根目录，在「运行和调试」中选择对应平台的 `Launch CodeVault` 配置并按 F5。调试任务会构建 Rust 程序，再等待 Vite 在 `127.0.0.1:1428` 就绪。如果已手动运行开发服务器，请先结束该终端任务，以便 VS Code 启动自己的 Vite 任务。
+
+原生移动端使用系统相机扫描。桌面和 PWA 可以选择图片，或在浏览器和系统允许时使用相机。
+
+在「添加账号」中可以导入 UTF-8 文件，也可以直接粘贴二维码截图。
+
+- TXT 每行一个 `otpauth://` 设置链接或 `otpauth-migration://` 链接。多张 Google 迁移码的链接需放在同一个文件中。
+- JSON 使用数组，每项可为上述链接字符串，或含 `label` 和 Base32 `secret` 的 TOTP 账号对象。可选字段为 `issuer`、`algorithm`、`digits` 和 `period`。
+
+## Gist 自动同步
+
+新建本机保险库会自动打开，验证码使用保存在本机应用存储中的密钥加密。已有本机密码的保险库继续使用原密码解锁。
+
+1. 创建带有 `gist` 权限的 GitHub classic token。
+2. 在「同步设置」输入令牌、Gist ID 和保险库密码。留空 Gist ID 会创建一个非公开 Gist。
+3. 在其他设备输入同一个 Gist ID 和保险库密码，以及能读取和更新该 Gist 的令牌。连接已有 Gist 时使用原同步口令。
+
+保险库打开且应用在前台时，会在修改、恢复联网、返回窗口和每分钟自动同步。设备各写自己的加密快照，账号按最新修改或删除合并。删除记录会继续同步，历史 Gist 版本仍可能包含旧密文。云端快照使用 PBKDF2-SHA256 派生的 AES-GCM 密钥。GitHub 令牌和保险库密码保存在本机加密保险库内。
+
+Microsoft Authenticator 中的普通 TOTP 账号可以在对应网站重新绑定，并导入新的设置码。微软推送、数字匹配和无密码登录仍由相应的登录流程处理。

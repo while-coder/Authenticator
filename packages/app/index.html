@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111c1b">
+  <meta name="description" content="离线生成两步验证码，用加密 Gist 在设备之间同步。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self' https://api.github.com ipc: http://ipc.localhost https://ipc.localhost ws://127.0.0.1:1428; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="stylesheet" href="/src/style.css">
+  <title>CodeVault · 验证器</title>
+</head>
+<body>
+  <header class="top">
+    <div class="shell top-inner">
+      <div class="brand"><img src="./icon-192.png" width="40" height="40" alt=""><div><strong>CodeVault</strong><span>身份验证器</span></div></div>
+      <div class="top-actions">
+        <button id="install" class="quiet" hidden>安装应用</button>
+        <button id="lock" class="quiet" hidden>锁定</button>
+      </div>
+    </div>
+  </header>
+  <main class="shell">
+    <section id="locked" class="unlock" hidden>
+      <div class="unlock-panel">
+        <div class="emblem" data-icon="shield"></div>
+        <h1 id="unlock-title">解锁保险库</h1>
+        <p id="unlock-copy"></p>
+        <form id="unlock-form">
+          <div id="password-wrap" class="field">
+            <label for="password">本机保险库密码</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" maxlength="256">
+          </div>
+          <p id="unlock-error" class="error" role="alert"></p>
+          <button id="unlock-submit" class="primary" type="submit">解锁</button>
+        </form>
+      </div>
+    </section>
+    <section id="workspace" hidden>
+      <div class="intro">
+        <div class="workspace-heading"><h1>验证码</h1><p id="account-count">0 个账号</p></div>
+        <div class="actions">
+          <button id="settings"><span data-icon="sync"></span>同步设置</button>
+          <button id="add" class="primary"><span data-icon="plus"></span>添加账号</button>
+        </div>
+      </div>
+      <div class="workspace-tools">
+        <div id="search-wrap" class="search" hidden><span data-icon="search"></span><input id="search" type="search" aria-label="搜索账号" placeholder="搜索账号或服务"></div>
+        <div class="status-strip"><span data-icon="shield"></span><span id="sync-status" role="status">本机加密保存</span><button id="sync-now" class="quiet" hidden>立即同步</button></div>
+      </div>
+      <div id="cards" class="cards"></div>
+      <div id="empty" class="empty">
+        <div class="emblem" data-icon="scan"></div>
+        <h2 id="empty-title">添加你的第一个账号</h2>
+        <p id="empty-copy">扫描网站提供的设置二维码，或导入 Google Authenticator 迁移码。</p>
+      </div>
+    </section>
+  </main>
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <header class="dialog-head"><h2 id="import-title">添加账号</h2><button class="icon" aria-label="关闭" data-close data-icon="close" autofocus></button></header>
+    <div class="dialog-body">
+      <div class="import-source">
+        <div class="import-options">
+          <button id="camera"><span data-icon="scan"></span>扫描二维码</button>
+          <button id="choose-image"><span data-icon="image"></span>选择图片</button>
+          <button id="paste-image" hidden><span data-icon="clipboard"></span>粘贴截图</button>
+          <button id="choose-file" aria-describedby="file-hint"><span data-icon="file"></span>导入文件</button>
+        </div>
+        <input id="images" type="file" accept="image/*" multiple hidden>
+        <input id="import-file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
+        <p id="file-hint" class="hint">支持 TXT、JSON 文件，也可直接粘贴二维码截图。</p>
+        <video id="video" muted playsinline hidden></video>
+      </div>
+      <form id="uri-form" class="field">
+        <label for="uri">设置或迁移链接</label>
+        <div class="inline-field"><input id="uri" name="uri" placeholder="otpauth://…" type="password" required autocomplete="off" maxlength="65536"><button type="submit">导入</button></div>
+      </form>
+      <details class="manual-entry">
+        <summary>手动输入密钥</summary>
+        <form id="manual-form">
+          <div class="field"><label for="label">账号名</label><input id="label" name="label" required maxlength="200"></div>
+          <div class="field"><label for="issuer">服务名</label><input id="issuer" name="issuer" maxlength="200"></div>
+          <div class="field full-width"><label for="secret">Base32 密钥</label><input id="secret" name="secret" type="password" required autocomplete="off" maxlength="1024"></div>
+          <div class="dialog-actions full-width"><button type="submit" class="primary">添加账号</button></div>
+        </form>
+      </details>
+      <p id="import-status" role="status" class="form-status"></p>
+    </div>
+  </dialog>
+  <dialog id="sync-dialog" aria-labelledby="sync-title">
+    <header class="dialog-head"><h2 id="sync-title">Gist 同步</h2><button class="icon" aria-label="关闭" data-close data-icon="close" autofocus></button></header>
+    <div class="dialog-body">
+      <div id="linked" hidden>
+        <div class="connection"><span data-icon="sync"></span><strong>已连接</strong><a id="gist-link" target="_blank" rel="noopener noreferrer">查看 Gist</a></div>
+        <p>使用期间会自动同步。其他设备可输入同一个 Gist ID 和保险库密码。</p>
+        <div class="dialog-actions"><button id="disconnect" class="danger">断开同步</button><button id="dialog-sync" class="primary">立即同步</button></div>
+      </div>
+      <form id="sync-form">
+        <p>验证码密钥会在设备上加密，然后上传到非公开 GitHub Gist。</p>
+        <div class="field">
+          <label for="token">GitHub 令牌</label><input id="token" name="token" type="password" required autocomplete="off" maxlength="512" aria-describedby="token-hint">
+          <p id="token-hint" class="hint">使用带 gist 权限的 classic token。 <a href="https://github.com/settings/tokens/new?scopes=gist" target="_blank" rel="noopener noreferrer">创建令牌</a></p>
+        </div>
+        <div class="field">
+          <label for="gist">Gist ID 或链接</label><input id="gist" name="gist" maxlength="180" autocomplete="off" placeholder="留空时创建新的 Gist">
+        </div>
+        <div class="field">
+          <label for="sync-password">保险库密码</label><input id="sync-password" name="syncPassword" type="password" required minlength="12" maxlength="256" autocomplete="off" aria-describedby="sync-hint">
+          <p id="sync-hint" class="hint">至少 12 个字符。连接已有 Gist 时请输入原同步口令。</p>
+        </div>
+        <div class="dialog-actions"><button type="submit" class="primary">启用自动同步</button></div>
+      </form>
+      <p id="sync-feedback" role="status" class="form-status"></p>
+    </div>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-copy">
+    <header class="dialog-head"><h2 id="delete-title">删除账号</h2><button class="icon" aria-label="关闭" data-close data-icon="close"></button></header>
+    <div class="dialog-body">
+      <p id="delete-copy"></p>
+      <div class="dialog-actions"><button data-close autofocus>取消</button><button id="delete-confirm" class="danger solid">删除账号</button></div>
+    </div>
+  </dialog>
+  <p id="toast" role="status" class="toast" hidden></p>
+  <script type="module" src="/src/app.js"></script>
+</body>
+</html>
