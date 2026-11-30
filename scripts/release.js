@@ -10,9 +10,21 @@ function git(...args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 }
 
+async function confirm(prompt, expected = '') {
+  const input = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = await input.question(prompt);
+    if (answer.trim().toLowerCase() === expected) return true;
+    console.log('已取消。');
+    return false;
+  } finally {
+    input.close();
+  }
+}
+
 async function release() {
   const args = process.argv.slice(2);
-  if (args.includes('--help')) {
+  if (args.includes('--help') || args.includes('-h')) {
     console.log('npm run release -- [patch|minor|major|X.Y.Z] [--dry-run]');
     console.log('指定新版本时更新版本文件。省略版本时为当前已提交的版本打标签并推送。');
     return;
@@ -25,8 +37,6 @@ async function release() {
   }
 
   const { files, version: current } = readVersions();
-  assertVersions(files, current);
-
   let next = requested ?? current;
   const part = bumps.indexOf(requested);
   if (part !== -1) {
@@ -37,16 +47,24 @@ async function release() {
     }).join('.');
   }
   const tag = `v${next}`;
-  console.log(`当前版本 ${current}，目标标签 ${tag}`);
+  console.log(`当前版本 ${current}，目标版本 ${next}，发布标签 ${tag}`);
   if (next !== current) {
-    updateVersions(files, next, { dryRun });
-    if (!dryRun) {
-      console.log('版本文件已更新。提交这些改动后，运行 npm run release 发布。');
+    if (dryRun) {
+      updateVersions(files, next, { dryRun });
+      return;
     }
+    if (!await confirm('按回车更新并同步版本文件，Ctrl+C 取消 ')) return;
+    const latest = readVersions();
+    if (latest.files.some((file, index) => file.text !== files[index].text)) {
+      throw Error('确认期间版本文件已变化，请重新运行发布命令。');
+    }
+    updateVersions(latest.files, next);
+    console.log('版本文件已更新。提交这些改动后，运行 npm run release 发布。');
     return;
   }
+  assertVersions(files, current);
   if (dryRun) {
-    console.log(`将为当前版本打 ${tag} 标签并推送到 origin。`);
+    console.log(`将推送当前分支和 ${tag} 到 origin。`);
     return;
   }
 
@@ -56,14 +74,13 @@ async function release() {
   const ref = `refs/tags/${tag}`;
   const localTag = git('tag', '--list', tag) ? git('rev-parse', ref) : '';
   const remoteTag = git('ls-remote', '--refs', 'origin', ref).split(/\s/)[0];
-  const replaceTag = Boolean(localTag || remoteTag);
-  const prompt = replaceTag
-    ? `${tag} 已存在，输入 y 确认替换并推送 [y/N] `
-    : `按回车推送 ${branch} 和 ${tag}，Ctrl+C 取消 `;
-  const input = createInterface({ input: process.stdin, output: process.stdout });
-  let answer;
-  try { answer = (await input.question(prompt)).trim(); } finally { input.close(); }
-  if (replaceTag ? answer.toLowerCase() !== 'y' : answer !== '') return;
+  const tagLocations = [localTag && '本地', remoteTag && 'origin'].filter(Boolean);
+  console.log(`发布分支 ${branch}，远程 origin。`);
+  if (tagLocations.length) {
+    if (!await confirm(`${tag} 已存在于 ${tagLocations.join('、')}，替换并推送？[y/N] `, 'y')) return;
+  } else if (!await confirm(`按回车创建 ${tag} 并推送，Ctrl+C 取消 `)) {
+    return;
+  }
   if (git('branch', '--show-current') !== branch || git('rev-parse', 'HEAD') !== head || git('status', '--porcelain')) {
     throw Error('确认期间工作区已变化，请重新运行发布命令。');
   }

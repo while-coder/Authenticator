@@ -54,7 +54,7 @@ Microsoft Authenticator 中的普通 TOTP 账号可以在对应网站重新绑�
 
 CI 在推送到 `main` 和提交 PR 时运行前端测试、构建 Web/PWA，并检查 Windows Rust 工程。发布工作流从 `vX.Y.Z` 标签构建 Windows x64 NSIS 安装包、macOS 通用 DMG 和 Linux x64 AppImage。各平台先上传到 GitHub Release 草稿，更新清单通过校验后再发布。
 
-用 `npm run release -- patch` 更新版本文件，也可指定 `minor`、`major` 或 `X.Y.Z`。提交版本改动后，运行 `npm run release`，确认后推送当前分支和版本标签。加 `--dry-run` 可以预览操作。
+用 `npm run release -- patch` 预览目标版本，按回车后更新并同步版本文件，也可指定 `minor`、`major` 或 `X.Y.Z`。提交版本改动后，运行 `npm run release`。新标签按回车确认推送，已有标签输入 `y` 确认替换。发布会推送当前分支和版本标签，加 `--dry-run` 可以预览操作。
 
 版本以根目录的 `package.json` 为准，Tauri 打包直接读取该版本。如果手动修改了根版本，运行 `npm run sync:versions` 将版本同步到应用清单、Cargo 清单和两个锁文件。加 `--dry-run` 可以预览改动。
 
