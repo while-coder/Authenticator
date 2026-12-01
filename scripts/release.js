@@ -1,4 +1,5 @@
 const { execFileSync } = require('node:child_process');
+const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { createInterface } = require('node:readline/promises');
 const { readVersions, semver, updateVersions } = require('./sync-versions.cjs');
@@ -47,7 +48,13 @@ async function release() {
     }).join('.');
   }
   const tag = `v${next}`;
+  const branch = git('branch', '--show-current');
   console.log(`当前版本 ${current}，目标版本 ${next}，发布标签 ${tag}`);
+  console.log(`发布目标 origin，当前分支 ${branch || 'detached HEAD'}`);
+  const changelog = readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8');
+  if (!changelog.split(/\r?\n/).some(line => /^##\s+/.test(line) && line.slice(2).trim() === next)) {
+    console.warn(`CHANGELOG.md 缺少 ${next} 的发布说明，GitHub Release 将使用默认文案。`);
+  }
   if (files.some(file => file.entries.some(entry => entry.version !== next))) {
     if (dryRun) {
       updateVersions(files, next, { dryRun });
@@ -67,7 +74,6 @@ async function release() {
     return;
   }
 
-  const branch = git('branch', '--show-current');
   if (!branch || git('status', '--porcelain')) throw Error('请在分支上提交工作区改动后再发布。');
   const head = git('rev-parse', 'HEAD');
   const ref = `refs/tags/${tag}`;

@@ -147,130 +147,8 @@ jobs:
           includeUpdaterJson: false
           args: ${{ matrix.args }} --config src-tauri/tauri.release.local.json -- --locked
 
-  android:
-    needs: [check, desktop]
-    if: ${{ !cancelled() && needs.desktop.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    defaults:
-      run:
-        working-directory: packages/app
-        shell: bash
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools
-      - name: Install Android SDK and NDK
-        run: |
-          ndk_version=28.2.13676358
-          sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0' "ndk;$ndk_version"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/$ndk_version" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
-      - run: npm ci
-      - run: npm run tauri -- android init --ci
-      - name: Build signed Android APK and AAB
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ fromJSON(secrets.BUILD_SIGNING_JSON || '{}').ANDROID_KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ fromJSON(secrets.BUILD_SIGNING_JSON || '{}').ANDROID_KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ fromJSON(secrets.BUILD_SIGNING_JSON || '{}').ANDROID_KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ fromJSON(secrets.BUILD_SIGNING_JSON || '{}').ANDROID_KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          for key in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            value="${!key}"
-            if [[ -z "$value" ]]; then
-              echo "::error::Missing Android signing secret $key"
-              exit 1
-            fi
-            value="${value//'%'/'%25'}"
-            value="${value//$'\r'/'%0D'}"
-            value="${value//$'\n'/'%0A'}"
-            echo "::add-mask::$value"
-          done
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/authenticator-release.jks"
-          trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
-          unset ANDROID_KEYSTORE_BASE64
-          cat >> src-tauri/gen/android/app/build.gradle.kts <<'GRADLE'
-
-          android {
-              val releaseSigning = signingConfigs.create("release") {
-                  storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
-                  storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                  keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                  keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-              }
-              buildTypes.getByName("release").signingConfig = releaseSigning
-          }
-          GRADLE
-          npm run tauri -- android build --apk --aab --ci -- --locked
-      - name: Upload Android packages
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.check.outputs.tag }}
-        run: |
-          outputs=src-tauri/gen/android/app/build/outputs
-          apk=$(find "$outputs/apk" -type f -name '*-release.apk' -print -quit)
-          aab=$(find "$outputs/bundle" -type f -name '*-release.aab' -print -quit)
-          if [[ -z "$apk" || -z "$aab" ]]; then
-            echo '::error::Android release APK and AAB are required.'
-            exit 1
-          fi
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
-          jarsigner -J-Duser.language=en -J-Duser.country=US -verify "$aab" | grep -Fx 'jar verified.'
-          cp "$apk" "Authenticator_${TAG#v}_android.apk"
-          cp "$aab" "Authenticator_${TAG#v}_android.aab"
-          gh release upload "$TAG" "Authenticator_${TAG#v}_android.apk" "Authenticator_${TAG#v}_android.aab" --clobber
-
-  ios:
-    needs: [check, desktop]
-    if: ${{ !cancelled() && needs.desktop.result == 'success' }}
-    runs-on: macos-15
-    permissions:
-      contents: write
-    defaults:
-      run:
-        working-directory: packages/app
-        shell: bash
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios
-      - run: npm ci
-      - run: npm run tauri -- ios init --ci
-      - run: npm run tauri -- ios build --target aarch64 --no-sign --ci -- --locked
-      - name: Upload unsigned iOS IPA
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.check.outputs.tag }}
-        run: |
-          ipa=$(find src-tauri/gen/apple -type f -name '*.ipa' -print -quit)
-          if [[ -z "$ipa" ]]; then
-            echo '::error::Unsigned iOS IPA was not found.'
-            exit 1
-          fi
-          asset="Authenticator_${TAG#v}_ios_unsigned.ipa"
-          cp "$ipa" "$asset"
-          gh release upload "$TAG" "$asset" --clobber
-
   publish-manifest:
-    needs: [check, desktop, android, ios]
+    needs: [check, desktop]
     if: ${{ !cancelled() && needs.desktop.result == 'success' }}
     permissions:
       contents: write
@@ -310,7 +188,8 @@ jobs:
       - name: Publish PWA to gh-pages
         uses: peaceiris/actions-gh-pages@v4
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          github_token: ${{ !secrets.PAGES_DEPLOY_TOKEN && secrets.GITHUB_TOKEN || '' }}
+          personal_token: ${{ secrets.PAGES_DEPLOY_TOKEN }}
           publish_branch: gh-pages
           publish_dir: dist
           user_name: github-actions[bot]

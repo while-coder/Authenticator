@@ -20,16 +20,14 @@ npm run dev
 
 ## 原生应用
 
-应用逻辑和界面共用同一套 JavaScript。Tauri 提供 Windows、macOS、Linux、Android 和 iOS 外壳。先安装对应平台的 [Tauri 构建依赖](https://v2.tauri.app/start/prerequisites/)。
-原生 Apple 构建以 macOS 12.3 和 iOS 15.4 为运行版本下限，以支持 WebView 的对话框和加密 API。
+应用逻辑和界面共用同一套 JavaScript。先安装对应平台的 [Tauri 构建依赖](https://v2.tauri.app/start/prerequisites/)。
+macOS 版要求 macOS 12.3 或更新版本，以支持 WebView 的对话框和加密 API。
 
 | 目标 | 构建方式 |
 | --- | --- |
 | Windows、macOS、Linux | 在对应系统运行 `npm run tauri -- build` |
-| Android | 设置 Android SDK、NDK 和 JDK，运行 `npm run tauri -- android init`，生成图标后运行 `npm run tauri -- android build --apk` |
-| iOS | 在 macOS 安装 Xcode，运行 `npm run tauri -- ios init`，生成图标并配置 Apple 签名，然后运行 `npm run tauri -- ios build` |
 
-应用位于 `packages/app/`，源图标位于 `packages/icon/icon.png`。替换源图标后，在仓库根目录运行 `npm run sync:icons`，同时刷新 Tauri 和 PWA 图标。初始化移动端工程后运行同一命令，更新已生成工程内的图标。
+应用位于 `packages/app/`，源图标位于 `packages/icon/icon.png`。替换源图标后，在仓库根目录运行 `npm run sync:icons`，同时刷新 Tauri 和 PWA 图标。
 
 用 VS Code 打开仓库根目录，在「运行和调试」中选择对应平台的 `Launch Authenticator` 配置并按 F5。调试任务会构建 Rust 程序，再等待 Vite 在 `127.0.0.1:1428` 就绪。如果已手动运行开发服务器，请先结束该终端任务，以便 VS Code 启动自己的 Vite 任务。
 
@@ -58,19 +56,18 @@ Microsoft Authenticator 中的普通 TOTP 账号可以在对应网站重新绑�
 
 ## GitHub Actions 发布
 
-CI 在 PR 事件上运行前端测试、构建 Web/PWA，并检查 Windows Rust 工程。发布工作流读取 `CHANGELOG.md` 中 `## X.Y.Z` 下的说明，重建对应标签的正式 Release，再上传 Windows x64 和 ARM64 NSIS 安装包、macOS 通用 DMG、Linux x64 AppImage、Android 签名 APK 和 AAB、iOS arm64 未签名 IPA，以及 PWA 和 Edge 扩展 ZIP。iOS IPA 需要重新签名才能安装到设备。
+CI 在 PR 事件上运行前端测试、构建 Web/PWA，并检查 Windows Rust 工程。发布工作流读取 `CHANGELOG.md` 中 `## X.Y.Z` 下的说明，重建对应标签的正式 Release，再上传 Windows x64 和 ARM64 NSIS 安装包、macOS 通用 DMG、Linux x64 AppImage，以及 PWA 和 Edge 扩展 ZIP。
 
-PWA 部署和 Edge 扩展打包与桌面构建并行。桌面构建成功后构建 Android 和 iOS，随后由共享工作流整理桌面附件名称，并把 `latest.json` 上传到固定的 `updater` Release。
+PWA 部署和 Edge 扩展打包与桌面构建并行。桌面构建成功后，共享工作流整理桌面附件名称，并把 `latest.json` 上传到固定的 `updater` Release。
 
-用 `npm run release -- patch` 查看目标版本，按回车后更新并同步版本文件，也可指定 `minor`、`major` 或 `X.Y.Z`。省略参数时使用当前根版本。版本文件有改动时，提交后再运行 `npm run release`。新标签按回车确认推送，已有标签输入 `y` 确认替换。发布命令同时推送当前分支和版本标签，由标签触发 Release。加 `--dry-run` 可以预演操作。
+用 `npm run release -- patch` 查看目标版本，按回车后更新并同步版本文件，也可指定 `minor`、`major` 或 `X.Y.Z`。省略参数时使用当前根版本。版本文件有改动时，提交后再运行 `npm run release`。新标签按回车确认推送，已有标签输入 `y` 确认替换。发布命令同时推送当前分支和 `vX.Y.Z` 标签，由标签触发 Release。加 `--dry-run` 可以预演操作。
 
 版本以根目录的 `package.json` 为准，Tauri 打包直接读取该版本。如果手动修改了根版本，运行 `npm run sync:versions` 将版本同步到工作区包、浏览器扩展清单、Cargo 清单和两个锁文件。加 `--dry-run` 可以预览改动。
 
 1. 更新公钥位于 `packages/app/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，当前与 wmdebugger 和 sbox 共用。
 2. 在仓库的 Actions Secret `BUILD_SIGNING_JSON` 中设置与公钥配对的 `TAURI_SIGNING_PRIVATE_KEY`。私钥有密码时也设置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。缺省时沿用同名的独立 Secret。
-3. Android 签名需要 `ANDROID_KEYSTORE_BASE64`（Base64 编码的密钥库）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD`。可放入 `BUILD_SIGNING_JSON` 或配置同名的独立 Secret。
-4. 首次发布创建 `gh-pages` 分支后，在仓库 **Settings → Pages** 选择 **Deploy from a branch**，分支设为 `gh-pages`，目录设为 `/ (root)`。
-5. 推送匹配根版本的 `vX.Y.Z` 标签，或手动运行 Release 工作流。若当前版本的标签已经存在，工作流必须从该标签指向的提交运行。
+3. 首次发布创建 `gh-pages` 分支后，在仓库 **Settings → Pages** 选择 **Deploy from a branch**，分支设为 `gh-pages`，目录设为 `/ (root)`。要让之后的分支推送自动触发 Pages 构建，在 Actions Secrets 中设置 `PAGES_DEPLOY_TOKEN`，使用仅授权本仓库且具备 **Contents: Read and write** 权限的细粒度个人访问令牌。未配置时仍可用 `GITHUB_TOKEN` 更新分支。
+4. 推送匹配根版本的 `vX.Y.Z` 标签，或手动运行 Release 工作流。若当前版本的标签已经存在，工作流必须从该标签指向的提交运行。
 
 桌面版启动时会检查 `updater` Release 中的更新清单，也可在「设置 → 桌面设置」手动检查。发现新版本后，由用户确认下载和安装。
 
