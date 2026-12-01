@@ -56,13 +56,14 @@ jobs:
           elif [[ $(jq -r '.draft' <<< "$release") == true ]]; then
             id=$(jq -r '.id' <<< "$release")
           else
-            echo '::error::A published release already exists for this tag.'
-            exit 1
+            echo 'A published release already exists for this tag. Skipping package publishing.'
+            exit 0
           fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   bundle:
     needs: prepare-release
+    if: needs.prepare-release.outputs.release-id != ''
     permissions:
       contents: write
     strategy:
@@ -273,9 +274,6 @@ jobs:
           asset="$RUNNER_TEMP/Authenticator_${TAG#v}_pwa.zip"
           zip -qr "$asset" .
           gh release upload "$TAG" "$asset" --clobber
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: dist
 
   publish:
     needs: [prepare-release, bundle, android, ios, pwa]
@@ -335,19 +333,3 @@ jobs:
           NODE
           gh release upload "$TAG" latest.json --clobber
           gh release edit "$TAG" --draft=false --latest
-
-  deploy-pwa:
-    needs: [pwa, publish]
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    concurrency:
-      group: deploy-pwa
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
