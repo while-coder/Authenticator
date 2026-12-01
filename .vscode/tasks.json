@@ -40,6 +40,22 @@
       "dependsOn": ["debug:app", "ui:dev"],
       "dependsOrder": "sequence",
       "problemMatcher": []
+    },
+    {
+      "label": "debug:extension",
+      "type": "shell",
+      "command": "npm",
+      "args": [
+        "run",
+        "debug:extension"
+      ],
+      "windows": {
+        "command": "npm.cmd"
+      },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
     }
   ]
 }

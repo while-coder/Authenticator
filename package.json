@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "npm run dev --workspace packages/app --",
     "build": "npm run build --workspace packages/app --",
-    "build:extension": "npm run build --workspace packages/extension",
     "test:extension": "npm run test --workspace packages/extension",
     "package:extension": "npm run package --workspace packages/extension",
     "preview": "npm run preview --workspace packages/app --",
@@ -14,6 +13,7 @@
     "release": "node scripts/release.js",
     "sync:versions": "node scripts/sync-versions.cjs",
     "tauri": "npm run tauri --workspace packages/app --",
+    "debug:extension": "npm run build --workspace packages/extension -- --mode extension-debug",
     "debug:app": "npm run sync:icons && cargo build --manifest-path packages/app/src-tauri/Cargo.toml --no-default-features",
     "sync:icons": "node scripts/sync-icons.cjs"
   }

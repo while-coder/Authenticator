@@ -58,5 +58,21 @@ export class NativeWeb {
     window.addEventListener('appinstalled', onInstalled, { signal });
   }
 
+  async readTheme() {
+    return localStorage.getItem('authenticator.theme') ?? 'system';
+  }
+
+  async saveTheme(theme) {
+    localStorage.setItem('authenticator.theme', theme);
+  }
+
+  onThemeChanged(update) {
+    const listener = event => {
+      if (event.key === 'authenticator.theme' || event.key === null) update(event.newValue ?? 'system');
+    };
+    window.addEventListener('storage', listener);
+    return () => window.removeEventListener('storage', listener);
+  }
+
   log() {}
 }

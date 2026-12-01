@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from
 import { useNative } from '../platform/native.js';
 import { setupView } from './vault-view.js';
 import UiIcon from './UiIcon.vue';
+import TotpFields from './TotpFields.vue';
 
 const native = useNative();
 const root = useTemplateRef('root');
@@ -14,17 +15,20 @@ onBeforeUnmount(() => controller?.dispose());
 </script>
 
 <template>
-  <div ref="root">
+  <div ref="root" :class="{ 'vault-popup': native.compact }">
     <header class="top">
       <div class="shell top-inner">
         <div class="brand"><img :src="native.iconUrl" width="32" height="32" alt=""><div><h1>Authenticator</h1><p id="account-count" hidden></p></div></div>
         <div id="search-wrap" class="search" hidden><span data-icon="search"><UiIcon name="search" /></span><input id="search" type="search" aria-label="搜索账号或服务" placeholder="搜索账号或服务"></div>
-        <div id="sync-strip" class="status-strip" hidden><span data-icon="shield"><UiIcon name="shield" /></span><span id="sync-status" role="status"></span><button id="sync-now" class="icon" data-icon="sync" aria-label="立即同步" title="立即同步" hidden><UiIcon name="sync" /></button></div>
-        <div class="top-actions">
-          <button id="install" class="quiet" hidden>安装应用</button>
-          <button id="lock" class="quiet" hidden>锁定</button>
-          <button id="settings" class="icon" data-icon="settings" aria-label="设置" title="设置" aria-haspopup="dialog" hidden><UiIcon name="settings" /></button>
-          <button id="add" class="primary" hidden><span data-icon="plus"><UiIcon name="plus" /></span>添加账号</button>
+        <div class="top-controls">
+          <div id="sync-strip" class="status-strip" hidden><span data-icon="shield"><UiIcon name="shield" /></span><span id="sync-status" role="status"></span><button id="sync-now" class="icon" data-icon="sync" aria-label="立即同步" title="立即同步" hidden><UiIcon name="sync" /></button></div>
+          <div class="top-actions">
+            <button v-if="native.compact" id="expand" class="icon" type="button" aria-label="在新标签页打开" title="在新标签页打开"><UiIcon name="expand" /></button>
+            <button id="install" class="quiet" hidden>安装应用</button>
+            <button id="lock" class="quiet" hidden>锁定</button>
+            <button id="settings" class="icon" data-icon="settings" aria-label="设置" title="设置" aria-haspopup="dialog" hidden><UiIcon name="settings" /></button>
+            <button id="add" class="primary" hidden><span data-icon="plus"><UiIcon name="plus" /></span>添加账号</button>
+          </div>
         </div>
       </div>
     </header>
@@ -55,7 +59,7 @@ onBeforeUnmount(() => controller?.dispose());
                 <p v-if="card.record.account.issuer" :title="card.record.account.label">{{ card.record.account.label }}</p>
               </div>
               <div class="card-actions">
-                <button class="icon card-rename" :title="'重命名 ' + card.record.account.label" :aria-label="'重命名 ' + card.record.account.label" @click="controller.renameAccount(card.record)"><UiIcon name="edit" /></button>
+                <button class="icon card-rename" :title="'编辑 ' + card.record.account.label" :aria-label="'编辑 ' + card.record.account.label" @click="controller.renameAccount(card.record)"><UiIcon name="edit" /></button>
                 <button class="icon card-remove" :title="'删除 ' + card.record.account.label" :aria-label="'删除 ' + card.record.account.label" @click="controller.deleteAccount(card.record)"><UiIcon name="trash" /></button>
               </div>
             </header>
@@ -89,7 +93,7 @@ onBeforeUnmount(() => controller?.dispose());
         </div>
         <form id="uri-form" class="field">
           <label for="uri">设置或迁移链接</label>
-          <div class="inline-field"><input id="uri" name="uri" placeholder="otpauth://…" type="password" required autocomplete="off" maxlength="65536"><button type="submit">导入</button></div>
+          <div class="inline-field"><textarea id="uri" name="uri" rows="2" placeholder="otpauth://…" required autocomplete="off" spellcheck="false" maxlength="65536"></textarea><button type="submit">导入</button></div>
         </form>
         <details class="manual-entry">
           <summary>手动输入密钥</summary>
@@ -97,6 +101,7 @@ onBeforeUnmount(() => controller?.dispose());
             <div class="field"><label for="label">账号名</label><input id="label" name="label" required maxlength="200"></div>
             <div class="field"><label for="issuer">服务名</label><input id="issuer" name="issuer" maxlength="200"></div>
             <div class="field full-width"><label for="secret">Base32 密钥</label><input id="secret" name="secret" type="password" required autocomplete="off" maxlength="1024"></div>
+            <TotpFields />
             <div class="dialog-actions full-width"><button type="submit" class="primary">添加账号</button></div>
           </form>
         </details>
@@ -106,6 +111,12 @@ onBeforeUnmount(() => controller?.dispose());
     <dialog id="settings-dialog" aria-labelledby="settings-title">
       <header class="dialog-head"><h2 id="settings-title">设置</h2><button class="icon" aria-label="关闭" data-close data-icon="close" autofocus><UiIcon name="close" /></button></header>
       <div class="dialog-body">
+                <section class="settings-section" aria-labelledby="theme-title">
+          <h2 id="theme-title">外观</h2>
+          <label class="theme-field">主题
+            <select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select>
+          </label>
+        </section>
         <section class="settings-section" aria-labelledby="export-title">
           <h2 id="export-title">导出账号</h2>
           <p id="export-hint">TXT 文件可重新导入 Authenticator。文件包含未加密的验证码密钥，请妥善保存。</p>
@@ -114,24 +125,36 @@ onBeforeUnmount(() => controller?.dispose());
         </section>
         <section class="settings-section" aria-labelledby="sync-title">
           <div class="settings-heading">
-            <h2 id="sync-title">Gist 同步</h2>
+            <h2 id="sync-title">账号同步</h2>
             <button id="gist-help" class="help-button" type="button" aria-label="如何申请 Gist" title="如何申请 Gist" aria-haspopup="dialog"><span aria-hidden="true">?</span></button>
           </div>
           <div id="linked" hidden>
             <div class="connection"><span data-icon="sync"><UiIcon name="sync" /></span><strong>已连接</strong><a id="gist-link" target="_blank" rel="noopener noreferrer">查看 Gist</a></div>
-            <p>使用期间会自动同步。在其他设备上使用同一 GitHub 账号授权，并输入同一个同步密码。</p>
+            <p id="connected-hint"></p>
             <div class="dialog-actions"><button id="disconnect" class="danger">断开同步</button><button id="dialog-sync" class="primary">立即同步</button></div>
           </div>
           <form id="sync-form">
-            <p>Authenticator 会加密验证码密钥，并自动查找或创建非公开 Gist。</p>
-            <div class="field">
-              <label for="token">GitHub PAT</label><input id="token" name="token" type="password" required autocomplete="off" maxlength="512" placeholder="需具备 Gist 读写权限">
+            <div class="field" :hidden="!native.browserStorage">
+              <label for="provider">同步方式</label>
+              <select id="provider" name="provider">
+                <option v-if="native.browserStorage" value="browser">浏览器数据同步</option>
+                <option value="gist">GitHub Gist</option>
+              </select>
             </div>
-            <div class="field">
-              <label for="sync-password">同步密码</label><input id="sync-password" name="syncPassword" type="password" required minlength="3" maxlength="256" autocomplete="off" aria-describedby="sync-hint">
-              <p id="sync-hint" class="hint">至少 3 个字符。同一 Gist 的所有设备使用同一个同步密码。</p>
+            <p id="provider-hint"></p>
+            <div id="gist-fields" hidden>
+              <div class="field">
+                <label for="token">GitHub PAT</label><input id="token" name="token" type="password" autocomplete="off" maxlength="512" placeholder="需具备 Gist 读写权限">
+              </div>
+              <div class="field">
+                <label for="gist-id">Gist ID 或链接（可选）</label><input id="gist-id" name="gistId" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="sync-password">同步密码</label><input id="sync-password" name="syncPassword" type="password" minlength="3" maxlength="256" autocomplete="off" aria-describedby="sync-hint">
+                <p id="sync-hint" class="hint">至少 3 个字符。同一 Gist 的所有设备使用同一个同步密码。</p>
+              </div>
             </div>
-            <div class="dialog-actions"><button type="submit" class="primary">连接并同步</button></div>
+            <div class="dialog-actions"><button type="submit" class="primary">启用同步</button></div>
           </form>
           <p id="sync-feedback" role="status" class="form-status"></p>
         </section>
@@ -159,13 +182,15 @@ onBeforeUnmount(() => controller?.dispose());
       </div>
     </dialog>
     <dialog id="rename-dialog" aria-labelledby="rename-title">
-      <header class="dialog-head"><h2 id="rename-title">重命名账号</h2><button class="icon" aria-label="关闭" data-close data-icon="close"><UiIcon name="close" /></button></header>
+      <header class="dialog-head"><h2 id="rename-title">编辑账号</h2><button class="icon" aria-label="关闭" data-close data-icon="close"><UiIcon name="close" /></button></header>
       <div class="dialog-body">
         <form id="rename-form">
           <div class="field"><label for="rename-label">账号名</label><input id="rename-label" name="label" required maxlength="200" autofocus></div>
           <div class="field"><label for="rename-issuer">服务名</label><input id="rename-issuer" name="issuer" maxlength="200"></div>
+                    <div class="field"><label for="rename-secret">Base32 密钥</label><input id="rename-secret" name="secret" type="password" maxlength="1024" autocomplete="off" placeholder="留空以保留当前密钥"></div>
+          <TotpFields />
           <p id="rename-feedback" role="status" class="form-status"></p>
-          <div class="dialog-actions"><button type="button" data-close>取消</button><button type="submit" class="primary">保存名称</button></div>
+          <div class="dialog-actions"><button type="button" data-close>取消</button><button type="submit" class="primary">保存账号</button></div>
         </form>
       </div>
     </dialog>

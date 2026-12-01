@@ -1,7 +1,8 @@
 import { nextTick, shallowReactive } from 'vue';
 import { prepareAccountImport } from '../accounts.js';
-import { formatAccountsTxt, importTotpKey, normalizeAccount, parseImport, parseImportFile, totp } from '../otp.js';
-import { connectGist, syncGist } from '../gist.js';
+import { accountId, formatAccountsTxt, importTotpKey, normalizeAccount, parseImport, parseImportFile, totp } from '../otp.js';
+import { connectGist, gistId, syncGist } from '../gist.js';
+import { syncBrowser, syncPrefix } from '../browser-sync.js';
 import { equalRecords, isVaultChange, mergeRecords, nextTimestamp, openVault, orderedAccounts, vaultNeedsPassword } from '../vault.js';
 import { setupCardDrag } from './card-drag.js';
 import { isImageFile, pastedImportFiles, readQr, readQrFile } from '../import-media.js';
@@ -20,6 +21,7 @@ export function setupView(root, native, visibleCards) {
   const renameDialog = $('rename-dialog');
   const renameForm = $('rename-form');
   const settingsDialog = $('settings-dialog');
+  const syncForm = $('sync-form');
   let session = null;
   let state = null;
   let opening = false;
@@ -176,6 +178,9 @@ export function setupView(root, native, visibleCards) {
     renameId = record.id;
     $('rename-label').value = record.account.label;
     $('rename-issuer').value = record.account.issuer;
+    for (const name of ['algorithm', 'digits', 'period']) renameForm.elements[name].value = record.account[name];
+    renameForm.querySelector('.totp-options').open = record.account.algorithm !== 'SHA1' ||
+      record.account.digits !== 6 || record.account.period !== 30;
     feedback('rename-feedback');
     renameDialog.showModal();
     $('rename-label').select();
@@ -302,26 +307,32 @@ export function setupView(root, native, visibleCards) {
   });
   renameForm.onsubmit = async event => {
     event.preventDefault();
-    const { label, issuer } = Object.fromEntries(new FormData(renameForm));
+    const input = Object.fromEntries(new FormData(renameForm));
     try {
       await operation(async owner => {
         const current = state.records.find(record => record.id === renameId && !record.deleted);
         if (!current || !renameDialog.open) return;
-        if (!label.trim()) throw Error('请输入账号名。');
-        const account = normalizeAccount({ ...current.account, label, issuer });
-        if (account.label === current.account.label && account.issuer === current.account.issuer) {
+        if (!input.label.trim()) throw Error('请输入账号名。');
+        const account = normalizeAccount({ ...input, secret: input.secret || current.account.secret });
+        if (JSON.stringify(account) === JSON.stringify(current.account)) {
           renameDialog.close();
           return;
         }
-        const record = { ...current, account, at: nextTimestamp(state.records), device: state.device };
-        const records = mergeRecords(state.records, [record]);
+        const id = await accountId(account);
+        if (owner !== session || !renameDialog.open) return;
+        if (id !== current.id && orderedAccounts(state.records).some(record => record.id === id)) throw Error('该账号已存在。');
+        const at = nextTimestamp(state.records);
+        const record = { id, at, device: state.device, deleted: false, account };
+        const changes = [record];
+        if (id !== current.id) changes.push({ id: current.id, at, device: state.device, deleted: true });
+        const records = mergeRecords(state.records, changes);
         if (!await save(owner, { ...state, records })) return;
         renameDialog.close();
         render();
         await nextTick();
         (grid.querySelector('[data-id="' + record.id + '"] .card-rename') ?? $('search')).focus();
         scheduleSync();
-        toast('名称已保存');
+        toast('账号已保存');
       });
     } catch (error) {
       if (renameDialog.open) feedback('rename-feedback', error.message, true);
@@ -425,7 +436,13 @@ export function setupView(root, native, visibleCards) {
     event.preventDefault();
     const isCurrent = beginImportRead();
     try {
-      await importText($('uri').value, isCurrent);
+      const value = $('uri').value.trim();
+      if (/\r|\n|^[\[{]/.test(value)) {
+        const { accounts, skipped } = parseImportFile(value);
+        await addAccounts(accounts, skipped, isCurrent);
+      } else {
+        await importText(value, isCurrent);
+      }
       if (isCurrent()) event.target.reset();
     } catch (error) { if (isCurrent()) importError(error); }
   };
@@ -434,7 +451,7 @@ export function setupView(root, native, visibleCards) {
     const isCurrent = beginImportRead();
     try {
       const data = Object.fromEntries(new FormData(event.target));
-      await addAccounts([normalizeAccount({ ...data, algorithm: 'SHA1', digits: 6, period: 30 })], 0, isCurrent);
+      await addAccounts([normalizeAccount(data)], 0, isCurrent);
       if (isCurrent()) event.target.reset();
     } catch (error) { if (isCurrent()) importError(error); }
   };
@@ -577,14 +594,32 @@ export function setupView(root, native, visibleCards) {
   };
   $('delete-dialog').addEventListener('close', () => { selected = null; });
 
+  function updateSyncProvider() {
+    const gist = state?.sync ? state.sync.provider !== 'browser' : $('provider').value === 'gist';
+    $('gist-fields').hidden = !gist;
+    $('gist-help').hidden = !gist;
+    const { token, gistId, syncPassword } = syncForm.elements;
+    token.disabled = gistId.disabled = syncPassword.disabled = !gist;
+    token.required = syncPassword.required = gist;
+    $('provider-hint').textContent = gist
+      ? 'Authenticator 会加密验证码密钥，并自动查找或创建非公开 Gist。'
+      : '登录同一 Edge 账户并开启扩展同步。账号密文和解密密钥会一同保存在 Edge 同步中。';
+  }
+
   function renderSync() {
     const config = state?.sync;
-    $('sync-form').hidden = Boolean(config);
+    const browser = config?.provider === 'browser';
+    syncForm.hidden = Boolean(config);
     $('linked').hidden = !config;
     $('sync-strip').hidden = !config;
     $('sync-now').hidden = !config;
-    if (config) $('gist-link').href = 'https://gist.github.com/' + config.id;
-    $('sync-status').textContent = config ? syncMessage || '自动同步已启用' : '';
+    $('gist-link').hidden = browser;
+    if (config && !browser) $('gist-link').href = 'https://gist.github.com/' + config.id;
+    $('connected-hint').textContent = browser
+      ? '浏览器数据同步已启用。跨设备传输由 Edge 处理。'
+      : '使用期间会自动同步。在其他设备上使用同一 GitHub 账号授权，并输入同一个同步密码。';
+    $('sync-status').textContent = config ? syncMessage || (browser ? '浏览器数据同步' : '自动同步已启用') : '';
+    updateSyncProvider();
   }
 
   async function syncRequest(work) {
@@ -604,11 +639,13 @@ export function setupView(root, native, visibleCards) {
 
   function scheduleSync(delay = 1000) {
     clearTimeout(pendingSync);
-    if (state?.sync && navigator.onLine && document.visibilityState === 'visible') {
+    const config = state?.sync;
+    if (config && navigator.onLine && document.visibilityState === 'visible') {
       pendingSync = setTimeout(() => {
-        if (busy || cardDrag.isDragging() || dialogs.some(dialog => dialog.open)) scheduleSync(1500);
+        const browser = config.provider === 'browser';
+        if (busy || cardDrag.isDragging() || (!browser && dialogs.some(dialog => dialog.open))) scheduleSync(browser ? 250 : 1500);
         else void runSync();
-      }, delay);
+      }, config.provider === 'browser' ? Math.min(delay, 250) : delay);
     }
   }
 
@@ -619,24 +656,40 @@ export function setupView(root, native, visibleCards) {
     render();
   }
 
+  async function syncAccountRecords(owner, config, connecting = false) {
+    const saveMerged = records => saveMergedRecords(owner, records);
+    if (config.provider === 'browser') {
+      const records = await syncBrowser(native.browserStorage, state, saveMerged);
+      const next = { ...state, records, sync: { provider: 'browser', lastSync: Date.now() } };
+      if (connecting || Object.hasOwn(config, 'password')) {
+        if (!await save(owner, next)) return null;
+      }
+      return next;
+    }
+    const worker = connecting ? connectGist : syncGist;
+    const next = await syncRequest(signal => worker(config, state, keyCache, signal, saveMerged));
+    return connecting && !await save(owner, next) ? null : next;
+  }
+
   async function runSync() {
     if (!state?.sync) return;
     await operation(async owner => {
+      const config = state.sync;
       syncMessage = '正在同步…';
       feedback('sync-feedback', syncMessage);
       renderSync();
       try {
-        const next = await syncRequest(signal => syncGist(state.sync, state, keyCache, signal,
-          records => saveMergedRecords(owner, records)));
-        if (owner !== session) return;
+        const next = await syncAccountRecords(owner, config);
+        if (owner !== session || !next) return;
         state = next;
-        syncMessage = '已同步 · ' + new Date(next.sync.lastSync).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+        const time = new Date(next.sync.lastSync).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+        syncMessage = (config.provider === 'browser' ? '本机已处理 · ' : '已同步 · ') + time;
         feedback('sync-feedback', syncMessage);
         renderSync();
       } catch (error) {
         if (owner !== session) return;
         syncMessage = '同步失败';
-        logNative('warn', 'Gist sync failed');
+        logNative('warn', 'Account sync failed');
         renderSync();
         feedback('sync-feedback', error.message, true);
       }
@@ -650,7 +703,12 @@ export function setupView(root, native, visibleCards) {
     settingsDialog.showModal();
   };
   $('gist-help').onclick = () => $('gist-help-dialog').showModal();
-  settingsDialog.addEventListener('close', () => { if (!settingsDialog.open) $('sync-form').reset(); });
+  settingsDialog.addEventListener('close', () => {
+    if (!settingsDialog.open) {
+      syncForm.reset();
+      updateSyncProvider();
+    }
+  });
   $('export-accounts').onclick = async event => {
     if (!session || exporting) return;
     const owner = session;
@@ -677,30 +735,43 @@ export function setupView(root, native, visibleCards) {
     }
   };
   $('sync-now').onclick = $('dialog-sync').onclick = runSync;
-  $('sync-form').onsubmit = async event => {
+  $('provider').onchange = updateSyncProvider;
+  syncForm.onsubmit = async event => {
     event.preventDefault();
-    const data = Object.fromEntries(new FormData(event.target));
-    await operation(async owner => {
-      feedback('sync-feedback', '正在连接 GitHub…');
-      try {
-        if (!data.token.trim() || data.syncPassword.trim().length < 3) throw Error('请输入 GitHub PAT 和至少 3 个字符的同步密码。');
-        const config = { token: data.token.trim(), password: data.syncPassword };
-        const next = await syncRequest(signal => connectGist(config, state, keyCache, signal,
-          records => saveMergedRecords(owner, records)));
-        if (!await save(owner, next)) return;
-        event.target.reset();
-        syncMessage = '已同步';
+    const data = Object.fromEntries(new FormData(syncForm));
+    const browser = data.provider === 'browser';
+    try {
+      if (!browser && native.requestGistAccess && !await native.requestGistAccess()) {
+        throw Error('需要允许访问 GitHub API 才能同步 Gist。');
+      }
+      await operation(async owner => {
+        if (state.sync) return;
+        feedback('sync-feedback', browser ? '正在启用浏览器数据同步…' : '正在连接 GitHub…');
+        let config = { provider: 'browser' };
+        if (!browser) {
+          if (!data.token?.trim() || !data.syncPassword || data.syncPassword.trim().length < 3) {
+            throw Error('请输入 GitHub PAT 和至少 3 个字符的同步密码。');
+          }
+          config = { provider: 'gist', token: data.token.trim(), password: data.syncPassword,
+            id: data.gistId?.trim() ? gistId(data.gistId) : '' };
+        }
+        const next = await syncAccountRecords(owner, config, true);
+        if (!next || owner !== session) return;
+        syncForm.reset();
+        syncMessage = browser ? '浏览器数据同步' : '已同步';
         feedback('sync-feedback', '自动同步已启用。');
         render();
-      } catch (error) {
-        if (owner === session) feedback('sync-feedback', error.message, true);
-      }
-    });
+      });
+    } catch (error) {
+      feedback('sync-feedback', error.message, true);
+    }
   };
   $('disconnect').onclick = async () => {
     await operation(async owner => {
       try {
+        const provider = state.sync?.provider;
         if (!await save(owner, { ...state, sync: null })) return;
+        if (provider !== 'browser') await native.releaseGistAccess?.();
         keyCache = {};
         syncMessage = '';
         clearTimeout(pendingSync);
@@ -709,6 +780,31 @@ export function setupView(root, native, visibleCards) {
       } catch (error) { feedback('sync-feedback', error.message, true); }
     });
   };
+
+  const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+  const theme = $('theme');
+  function applyTheme(value) {
+    theme.value = ['system', 'light', 'dark'].includes(value) ? value : 'system';
+    document.documentElement.dataset.theme = theme.value === 'system'
+      ? (systemTheme.matches ? 'dark' : 'light')
+      : theme.value;
+  }
+  applyTheme('system');
+  native.readTheme().then(value => {
+    if (!lifecycle.signal.aborted) applyTheme(value);
+  }).catch(() => {});
+  const stopTheme = native.onThemeChanged(applyTheme);
+  listen(systemTheme, 'change', () => applyTheme(theme.value));
+  theme.onchange = () => {
+    applyTheme(theme.value);
+    native.saveTheme(theme.value).catch(() => toast('无法保存主题。'));
+  };
+  const expand = $('expand');
+  if (expand) expand.onclick = () => native.openFullView().catch(() => toast('无法打开标签页。'));
+  const stopBrowserSync = native.onBrowserSyncChanged?.(keys => {
+    if (state?.sync?.provider === 'browser' &&
+        keys.some(key => key.startsWith(syncPrefix) && !key.startsWith(syncPrefix + state.device))) scheduleSync(0);
+  });
 
   listen(window, 'online', () => scheduleSync(0));
   listen(document, 'visibilitychange', () => { tick(); scheduleSync(); });
@@ -737,6 +833,9 @@ export function setupView(root, native, visibleCards) {
     dispose() {
       lifecycle.abort();
       cancelImportRead();
+      stopTheme();
+      stopBrowserSync?.();
+      delete document.documentElement.dataset.theme;
       clearInterval(ticker);
       clearInterval(syncTimer);
       clearTimeout(toastTimer);

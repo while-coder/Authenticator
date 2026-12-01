@@ -11,9 +11,6 @@
     "./accounts": "./src/accounts.js",
     "./mount": "./src/mount.js",
     "./native": "./src/platform/native.js",
-    "./vault-view": "./src/views/VaultView.vue",
-    "./vault.css": "./src/views/vault.css",
-    "./popup-view": "./src/views/PopupView.vue",
     "./browser-sync": "./src/browser-sync.js"
   },
   "scripts": {

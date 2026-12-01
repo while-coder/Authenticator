@@ -16,6 +16,21 @@
       "preLaunchTask": "tauri:before:dev",
       "program": "${workspaceFolder}/packages/app/src-tauri/target/debug/authenticator",
       "cwd": "${workspaceFolder}/packages/app/src-tauri"
+    },
+    {
+      "name": "Launch Authenticator · Edge Extension",
+      "type": "msedge",
+      "request": "launch",
+      "preLaunchTask": "debug:extension",
+      "url": "chrome-extension://fphfcncbhmkpjcfgmjhnkfndfgigllno/index.html?view=full",
+      "webRoot": "${workspaceFolder}/packages/extension/dist-debug",
+      "outFiles": [
+        "${workspaceFolder}/packages/extension/dist-debug/assets/**/*.js"
+      ],
+      "userDataDir": "${workspaceFolder}/.vscode/edge-extension-profile.local",
+      "runtimeArgs": [
+        "--load-extension=${workspaceFolder}/packages/extension/dist-debug"
+      ]
     }
   ]
 }

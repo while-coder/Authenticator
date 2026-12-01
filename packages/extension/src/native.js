@@ -5,12 +5,14 @@ const githubAccess = { origins: ['https://api.github.com/*'] };
 export class NativeExtension extends NativeWeb {
   kind = 'extension';
   iconUrl = './icons/48.png';
-  fullView = new URLSearchParams(location.search).get('view') === 'full';
+  compact = new URLSearchParams(location.search).get('view') !== 'full';
   browserStorage = chrome.storage.sync;
 
   openFullView() {
     return chrome.tabs.create({ url: chrome.runtime.getURL('index.html?view=full') });
   }
+
+  watchInstallation() {}
 
   requestGistAccess() {
     return chrome.permissions.request(githubAccess);
