@@ -7,9 +7,11 @@ const packageVersion = /^(  "version": ")([^"]*)(")/m;
 const versionFiles = [
   ['package.json', packageVersion],
   ['packages/app/package.json', packageVersion],
+  ['packages/core/package.json', packageVersion],
   ['package-lock.json', packageVersion,
     /^(    "": \{\r?\n      "name": "authenticator",\r?\n      "version": ")([^"]*)(")/m,
-    /^(    "packages\/app": \{\r?\n      "name": "authenticator-app",\r?\n      "version": ")([^"]*)(")/m],
+    /^(    "packages\/app": \{\r?\n      "name": "authenticator-app",\r?\n      "version": ")([^"]*)(")/m,
+    /^(    "packages\/core": \{\r?\n      "name": "@authenticator\/core",\r?\n      "version": ")([^"]*)(")/m],
   ['packages/app/src-tauri/Cargo.toml', /^(\[package\]\r?\nname = "authenticator"\r?\nversion = ")([^"]+)(")/m],
   ['packages/app/src-tauri/Cargo.lock', /^(\[\[package\]\]\r?\nname = "authenticator"\r?\nversion = ")([^"]+)(")/m],
 ];

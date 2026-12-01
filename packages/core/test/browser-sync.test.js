@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountId, normalizeAccount } from '../../app/src/otp.js';
-import { syncBrowser, syncPrefix } from '../src/browser-sync.js';
+import { accountId, normalizeAccount } from '@authenticator/core/otp';
+import { syncBrowser, syncPrefix } from '@authenticator/core/browser-sync';
 
 const password = 'example-password-for-testing-only';
 const account = normalizeAccount({

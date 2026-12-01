@@ -86,6 +86,10 @@ export function formatAccountUri({ label, issuer, secret, algorithm, digits, per
   return 'otpauth://totp/' + path + '?' + params;
 }
 
+export function formatAccountsTxt(accounts) {
+  return accounts.map(formatAccountUri).join('\n') + '\n';
+}
+
 function parseKeyUri(url) {
   if (url.hostname !== 'totp') throw Error('此二维码不是基于时间的 TOTP 设置码。');
   const params = url.searchParams;

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { accountId, encodeBase32, formatAccountUri, parseImport, parseImportFile, totp } from '../src/otp.js';
-import { connectGist, syncGist } from '../src/gist.js';
-import { pastedImportFiles, readClipboardImages } from '../src/import-media.js';
-import { deriveKey, mergeRecords, open, orderedAccounts, randomSalt, seal } from '../src/vault.js';
+import { prepareAccountImport } from '@authenticator/core/accounts';
+import { accountId, encodeBase32, formatAccountsTxt, parseImport, parseImportFile, totp } from '@authenticator/core/otp';
+import { connectGist, syncGist } from '@authenticator/core/gist';
+import { pastedImportFiles, readClipboardImages } from '@authenticator/core/import-media';
+import { deriveKey, mergeRecords, open, orderedAccounts, randomSalt, seal } from '@authenticator/core/vault';
 
 const encoder = new TextEncoder();
 const example = parseImport('otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXP').accounts[0];
@@ -38,6 +39,21 @@ test('RFC 6238 vectors for all three HMAC algorithms', async () => {
   }
 });
 
+test('account import skips existing and repeated accounts and restores deletions', async () => {
+  const restored = { ...example, label: 'restored', secret: 'GEZDGNBVGY3TQOJQ' };
+  const newAccount = { ...example, label: 'new', secret: 'MFRGGZDFMZTWQ2LK' };
+  const device = crypto.randomUUID();
+  const existing = { id: await accountId(example), at: 2, device, deleted: false, account: example };
+  const deleted = { id: await accountId(restored), at: Date.now() + 10000, device, deleted: true };
+  const inputs = [{ ...example, label: 'duplicate' }, restored, newAccount, { ...newAccount, label: 'repeated' }];
+  const result = await prepareAccountImport({ device, records: [existing, deleted] }, inputs);
+  assert.deepEqual(result.duplicates, [example, newAccount]);
+  assert.deepEqual(result.additions, [
+    { ...deleted, at: deleted.at + 1, deleted: false, account: restored },
+    { id: await accountId(newAccount), at: deleted.at + 2, device, deleted: false, account: newAccount },
+  ]);
+});
+
 test('standard QR preserves parameters and rejects HOTP', () => {
   const { accounts } = parseImport('otpauth://totp/Example%20Org:alice%40example.com?secret=jbsw%20y3dp%20ehpk%203pxp&algorithm=SHA256&digits=8&period=60');
   assert.deepEqual(accounts, [{
@@ -65,7 +81,7 @@ test('exports TXT links that restore account names and TOTP parameters', () => {
     { ...example, label: '个人:账号', issuer: '' },
     { ...example, label: '..', issuer: '' },
   ];
-  const text = accounts.map(formatAccountUri).join('\n') + '\n';
+  const text = formatAccountsTxt(accounts);
   assert.equal(text.trimEnd().split('\n').length, accounts.length);
   assert.deepEqual(parseImportFile(text), { accounts, skipped: 0 });
 });

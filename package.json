@@ -2,7 +2,7 @@
   "name": "authenticator",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["packages/app", "packages/extension"],
+  "workspaces": ["packages/core", "packages/app", "packages/extension"],
   "scripts": {
     "dev": "npm run dev --workspace packages/app --",
     "build": "npm run build --workspace packages/app --",
@@ -10,7 +10,7 @@
     "test:extension": "npm run test --workspace packages/extension",
     "package:extension": "npm run package --workspace packages/extension",
     "preview": "npm run preview --workspace packages/app --",
-    "test": "npm run test --workspace packages/app --",
+    "test": "npm run test --workspace @authenticator/core --",
     "release": "node scripts/release.js",
     "sync:versions": "node scripts/sync-versions.cjs",
     "tauri": "npm run tauri --workspace packages/app --",

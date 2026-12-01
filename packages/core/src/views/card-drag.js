@@ -1,4 +1,4 @@
-export function setupCardDrag(grid, canMove, moveCard) {
+export function setupCardDrag(grid, canMove, moveCard, signal) {
   const threshold = 8;
   let drag;
   let target;
@@ -83,42 +83,42 @@ export function setupCardDrag(grid, canMove, moveCard) {
     if (event.pointerType !== 'touch' && event.isPrimary && event.button === 0) {
       start(event.target, event.pointerId, event, false);
     }
-  });
+  }, { signal });
   window.addEventListener('pointermove', event => {
     if (drag && !drag.touch && event.pointerId === drag.id) move(event, event);
-  });
+  }, { signal });
   window.addEventListener('pointerup', event => {
     if (drag && !drag.touch && event.pointerId === drag.id) finish(event);
-  });
+  }, { signal });
   window.addEventListener('pointercancel', event => {
     if (drag && !drag.touch && event.pointerId === drag.id) reset();
-  });
+  }, { signal });
 
   grid.addEventListener('touchstart', event => {
     if (event.touches.length !== 1) { reset(); return; }
     const touch = event.changedTouches[0];
     start(event.target, touch.identifier, touch, true);
-  }, { passive: true });
+  }, { passive: true, signal });
   grid.addEventListener('touchmove', event => {
     if (!drag?.touch) return;
     if (event.touches.length !== 1) { reset(); return; }
     const touch = Array.from(event.changedTouches).find(touch => touch.identifier === drag.id);
     if (touch) move(touch, event);
-  }, { passive: false });
+  }, { passive: false, signal });
   grid.addEventListener('touchend', event => {
     const touch = drag?.touch && Array.from(event.changedTouches).find(touch => touch.identifier === drag.id);
     if (!touch) return;
     if (drag.active && event.cancelable) event.preventDefault();
     finish(touch);
-  }, { passive: false });
-  grid.addEventListener('touchcancel', reset);
-  grid.addEventListener('selectstart', event => { if (drag) event.preventDefault(); });
-  grid.addEventListener('contextmenu', event => { if (drag?.touch) event.preventDefault(); });
-  window.addEventListener('blur', reset);
+  }, { passive: false, signal });
+  grid.addEventListener('touchcancel', reset, { signal });
+  grid.addEventListener('selectstart', event => { if (drag) event.preventDefault(); }, { signal });
+  grid.addEventListener('contextmenu', event => { if (drag?.touch) event.preventDefault(); }, { signal });
+  window.addEventListener('blur', reset, { signal });
   window.addEventListener('resize', () => {
     if (drag && drag.viewportWidth !== document.documentElement.clientWidth) reset();
-  });
-  window.addEventListener('keydown', event => { if (event.key === 'Escape') reset(); });
+  }, { signal });
+  window.addEventListener('keydown', event => { if (event.key === 'Escape') reset(); }, { signal });
 
   return { cancel: reset, isDragging: () => Boolean(drag?.active) };
 }

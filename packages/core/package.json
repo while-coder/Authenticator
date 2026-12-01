@@ -1,0 +1,26 @@
+{
+  "name": "@authenticator/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./otp": "./src/otp.js",
+    "./vault": "./src/vault.js",
+    "./gist": "./src/gist.js",
+    "./import-media": "./src/import-media.js",
+    "./accounts": "./src/accounts.js",
+    "./mount": "./src/mount.js",
+    "./native": "./src/platform/native.js",
+    "./vault-view": "./src/views/VaultView.vue",
+    "./vault.css": "./src/views/vault.css",
+    "./popup-view": "./src/views/PopupView.vue",
+    "./browser-sync": "./src/browser-sync.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "jsqr": "1.4.0",
+    "vue": "3.5.43"
+  }
+}

@@ -1,14 +1,13 @@
-import { fileURLToPath } from 'node:url';
+import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
   build: { target: 'es2022', modulePreload: false },
-  plugins: [{
+  plugins: [vue(), {
     name: 'extension-html',
     transformIndexHtml(html) {
       return html.replace(/ crossorigin(?=[ >])/g, '');
     },
   }],
-  server: { fs: { allow: [fileURLToPath(new URL('../../', import.meta.url))] } },
 });

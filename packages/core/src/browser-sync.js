@@ -1,4 +1,4 @@
-import { deriveKey, equalRecords, mergeRecords, open, randomSalt, seal, validateRecords } from '../../app/src/vault.js';
+import { deriveKey, equalRecords, mergeRecords, open, randomSalt, seal, validateRecords } from './vault.js';
 
 export const syncPrefix = 'authenticator.sync.v1.';
 const chunkSize = 7000;
@@ -27,8 +27,8 @@ async function readDevice(storage, name, header, password, cache) {
     if (!cache.has(header.salt)) cache.set(header.salt, await deriveKey(password, header.salt));
     const body = await open(cache.get(header.salt), JSON.parse(data), name);
     return validateRecords(body.records);
-  } catch {
-    throw Error('浏览器同步密码不匹配，或远程保险库已损坏。');
+  } catch (cause) {
+    throw Error('浏览器同步密码不匹配，或远程保险库已损坏。', { cause });
   }
 }
 

@@ -2,6 +2,12 @@
 
 用 JavaScript 和 Web Crypto 离线生成 TOTP。支持标准设置二维码、Google Authenticator 单张与多张迁移码、图片、设置链接和手动输入。
 
+## 项目结构
+
+- `packages/core` 是两端共用的 Vue 3 workspace 包，包含应用界面、扩展弹窗、样式、TOTP、保险库、导入导出和同步逻辑。
+- `packages/app` 启动 Tauri 或 PWA，`packages/extension` 启动浏览器扩展。两者通过 `@authenticator/core/mount` 挂载 core 的 Vue 页面并注入对应的 native 适配器。
+- core 的 `NativeWeb` 提供剪贴板、相机、文件下载和 PWA 安装能力。Tauri 适配器实现原生扫码、文件保存和更新，扩展适配器提供标签页、权限和浏览器同步存储。
+
 ## 本地运行
 
 ```sh

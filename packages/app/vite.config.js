@@ -1,3 +1,4 @@
+import vue from '@vitejs/plugin-vue';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
@@ -6,7 +7,7 @@ export default defineConfig({
   base: './',
   server: { port: 1428, strictPort: true },
   build: { target: 'es2022', outDir: '../../dist', emptyOutDir: true },
-  plugins: [{
+  plugins: [vue(), {
     name: 'offline-app-shell',
     generateBundle(_, bundle) {
       const publicFiles = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];

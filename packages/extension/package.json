@@ -6,13 +6,14 @@
   "scripts": {
     "prebuild": "node scripts/icons.mjs",
     "build": "vite build",
-    "test": "node --test",
+    "test": "node --test ../core/test/browser-sync.test.js",
     "package": "npm run build && node scripts/package.mjs"
   },
   "dependencies": {
-    "jsqr": "1.4.0"
+    "@authenticator/core": "file:../core"
   },
   "devDependencies": {
-    "vite": "7.3.8"
+    "vite": "7.3.8",
+    "@vitejs/plugin-vue": "6.0.10"
   }
 }
