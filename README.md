@@ -65,3 +65,7 @@ CI 在 PR 事件上运行前端测试、构建 Web/PWA，并检查 Windows Rust 
 5. 推送匹配根版本的 `vX.Y.Z` 标签，或从该标签手动运行 Release 工作流。
 
 桌面版启动时会检查 GitHub Release，也可在「设置 → 桌面设置」手动检查。发现新版本后，由用户确认下载和安装。macOS 的 Developer ID 签名和公证可通过工作流中的 `APPLE_*` Secrets 配置。
+
+## 浏览器扩展
+
+Microsoft Edge 扩展支持工具栏查看和复制验证码，以及加密的浏览器数据同步。安装与打包方式见 [浏览器扩展](packages/extension/README.md)。

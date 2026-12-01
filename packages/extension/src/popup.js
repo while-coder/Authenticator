@@ -129,7 +129,7 @@ function tick() {
     const counter = Math.floor(now / 1000 / period);
     if (counter === card.counter) continue;
     card.counter = counter;
-    totp(card.account, now, card.key).then(code => {
+    card.key.then(key => totp(card.account, now, key)).then(code => {
       if (counter !== card.counter) return;
       const middle = Math.ceil(code.length / 2);
       card.node.querySelector('.digits').textContent = code.slice(0, middle) + ' ' + code.slice(middle);
