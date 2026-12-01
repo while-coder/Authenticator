@@ -42,7 +42,15 @@ jobs:
     outputs:
       release-id: ${{ steps.release.outputs.id }}
     steps:
-      - name: Prepare draft release
+      - name: Recreate GitHub Release
+        uses: while-coder/workflows/.github/actions/recreate-github-release@main
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          tag: ${{ github.ref_name }}
+          target: ${{ github.sha }}
+          title: Authenticator ${{ github.ref_name }}
+          draft: 'true'
+      - name: Read draft release ID
         id: release
         shell: bash
         env:
@@ -50,20 +58,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          release=$(gh api --paginate "repos/$GH_REPO/releases" | jq -rs --arg tag "$TAG" 'flatten | map(select(.tag_name == $tag)) | first // empty')
-          if [[ -z "$release" ]]; then
-            id=$(gh api "repos/$GH_REPO/releases" -f tag_name="$TAG" -f name="Authenticator $TAG" -F draft=true --jq .id)
-          elif [[ $(jq -r '.draft' <<< "$release") == true ]]; then
-            id=$(jq -r '.id' <<< "$release")
-          else
-            echo 'A published release already exists for this tag. Skipping package publishing.'
-            exit 0
-          fi
+          id=$(gh api --paginate "repos/$GH_REPO/releases" | jq -ers --arg tag "$TAG" \
+            'flatten | map(select(.tag_name == $tag and .draft)) | first | .id')
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   bundle:
     needs: prepare-release
-    if: needs.prepare-release.outputs.release-id != ''
     permissions:
       contents: write
     strategy:
@@ -253,7 +253,7 @@ jobs:
           gh release upload "$TAG" "$asset" --clobber
 
   pwa:
-    needs: bundle
+    needs: prepare-release
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -274,6 +274,36 @@ jobs:
           asset="$RUNNER_TEMP/Authenticator_${TAG#v}_pwa.zip"
           zip -qr "$asset" .
           gh release upload "$TAG" "$asset" --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pwa-dist
+          path: dist
+          if-no-files-found: error
+          overwrite: true
+
+  deploy-pwa:
+    needs: pwa
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: deploy-pwa
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: pwa-dist
+          path: dist
+      - name: Publish PWA to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: dist
+          user_name: github-actions[bot]
+          user_email: github-actions[bot]@users.noreply.github.com
+          commit_message: Deploy PWA ${{ github.ref_name }}
 
   publish:
     needs: [prepare-release, bundle, android, ios, pwa]
