@@ -8,6 +8,9 @@
       "args": ["run", "debug:app"],
       "windows": { "command": "npm.cmd" },
       "options": { "cwd": "${workspaceFolder}" },
+      "osx": {
+        "options": { "env": { "PATH": "${env:PATH}:${env:HOME}/.cargo/bin" } }
+      },
       "group": { "kind": "build", "isDefault": true },
       "problemMatcher": ["$rustc"]
     },

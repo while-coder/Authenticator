@@ -18,17 +18,23 @@ onBeforeUnmount(() => controller?.dispose());
   <div ref="root" :class="{ 'vault-popup': native.compact }">
     <header class="top">
       <div class="shell top-inner">
-        <div class="brand"><img :src="native.iconUrl" width="32" height="32" alt=""><div><h1>Authenticator</h1><p id="account-count" hidden></p></div></div>
-        <div id="search-wrap" class="search" hidden><span data-icon="search"><UiIcon name="search" /></span><input id="search" type="search" aria-label="搜索账号或服务" placeholder="搜索账号或服务"></div>
-        <div class="top-controls">
-          <div id="sync-strip" class="status-strip" hidden><span data-icon="shield"><UiIcon name="shield" /></span><span id="sync-status" role="status"></span><button id="sync-now" class="icon" data-icon="sync" aria-label="立即同步" title="立即同步" hidden><UiIcon name="sync" /></button></div>
-          <div class="top-actions">
-            <button v-if="native.compact" id="expand" class="icon" type="button" aria-label="在新标签页打开" title="在新标签页打开"><UiIcon name="expand" /></button>
-            <button id="install" class="quiet" hidden>安装应用</button>
-            <button id="lock" class="quiet" hidden>锁定</button>
-            <button id="settings" class="icon" data-icon="settings" aria-label="设置" title="设置" aria-haspopup="dialog" hidden><UiIcon name="settings" /></button>
-            <button id="add" class="primary" hidden><span data-icon="plus"><UiIcon name="plus" /></span>添加账号</button>
+        <div class="brand">
+          <img :src="native.iconUrl" width="36" height="36" alt="">
+          <div class="brand-copy">
+            <h1>{{ native.kind === 'tauri' ? '验证码' : 'Authenticator' }}</h1>
+            <p id="account-count" hidden></p>
           </div>
+        </div>
+        <div id="search-wrap" class="search" hidden><span data-icon="search"><UiIcon name="search" /></span><input id="search" type="search" aria-label="搜索账号或服务" placeholder="搜索账号或服务"></div>
+        <div class="top-actions">
+          <div id="sync-strip" class="status-strip" hidden>
+            <span id="sync-status" role="status"></span>
+            <button id="sync-now" class="icon" data-icon="sync" aria-label="立即同步" aria-describedby="sync-status" title="立即同步" hidden><UiIcon name="sync" /></button>
+          </div>
+          <button v-if="native.compact" id="expand" class="icon" type="button" aria-label="在新标签页打开" title="在新标签页打开"><UiIcon name="expand" /></button>
+          <button id="lock" class="icon" aria-label="锁定" title="锁定" hidden><UiIcon name="lock" /></button>
+          <button id="settings" class="icon" data-icon="settings" aria-label="设置" title="设置" aria-haspopup="dialog" hidden><UiIcon name="settings" /></button>
+          <button id="add" class="primary" aria-label="添加账号" title="添加账号" hidden><UiIcon name="plus" /><span class="add-label">添加账号</span></button>
         </div>
       </div>
     </header>
@@ -111,7 +117,7 @@ onBeforeUnmount(() => controller?.dispose());
     <dialog id="settings-dialog" aria-labelledby="settings-title">
       <header class="dialog-head"><h2 id="settings-title">设置</h2><button class="icon" aria-label="关闭" data-close data-icon="close" autofocus><UiIcon name="close" /></button></header>
       <div class="dialog-body">
-                <section class="settings-section" aria-labelledby="theme-title">
+        <section class="settings-section" aria-labelledby="theme-title">
           <h2 id="theme-title">外观</h2>
           <label class="theme-field">主题
             <select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select>

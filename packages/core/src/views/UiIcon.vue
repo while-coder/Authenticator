@@ -5,6 +5,7 @@ const paths = {
   shield: '<path d="M12 22s7-3 7-9V5l-7-3-7 3v8c0 6 7 9 7 9Z"/><path d="m9 12 2 2 4-4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   sync: '<path d="M20 7a8 8 0 0 0-14-2L3 8m0-5v5h5m-4 9a8 8 0 0 0 14 2l3-3m0 5v-5h-5"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/>',
   settings: '<path d="M10 3h4l.5 2.6 2 .9 2.3-1.3 2 3.5-1.9 1.8v2.2l1.9 1.8-2 3.5-2.3-1.3-2 .9L14 21h-4l-.5-2.6-2-.9-2.3 1.3-2-3.5 1.9-1.8v-2.2L3.2 9.5l2-3.5 2.3 1.3 2-.9L10 3Z"/><circle cx="12" cy="12" r="3"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M5 15v5h14v-5"/>',
   scan: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5m0-3h16"/>',

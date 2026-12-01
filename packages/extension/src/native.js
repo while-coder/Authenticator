@@ -12,8 +12,6 @@ export class NativeExtension extends NativeWeb {
     return chrome.tabs.create({ url: chrome.runtime.getURL('index.html?view=full') });
   }
 
-  watchInstallation() {}
-
   requestGistAccess() {
     return chrome.permissions.request(githubAccess);
   }

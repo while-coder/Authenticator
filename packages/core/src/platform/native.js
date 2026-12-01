@@ -48,16 +48,6 @@ export class NativeWeb {
     return true;
   }
 
-  watchInstallation(onPrompt, onInstalled, signal) {
-    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-    window.addEventListener('beforeinstallprompt', event => {
-      event.preventDefault();
-      onPrompt(event);
-    }, { signal });
-    window.addEventListener('appinstalled', onInstalled, { signal });
-  }
-
   async readTheme() {
     return localStorage.getItem('authenticator.theme') ?? 'system';
   }

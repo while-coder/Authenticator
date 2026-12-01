@@ -6,3 +6,7 @@ const native = window.__TAURI_INTERNALS__
   : new NativeWeb();
 
 mountAuthenticator(native);
+
+if (native.kind === 'web' && import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}

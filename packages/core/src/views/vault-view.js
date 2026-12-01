@@ -35,7 +35,6 @@ export function setupView(root, native, visibleCards) {
   let renameId = null;
   let exporting = false;
   let toastTimer;
-  let installPrompt;
 
   function toast(message) {
     const node = $('toast');
@@ -618,7 +617,10 @@ export function setupView(root, native, visibleCards) {
     $('connected-hint').textContent = browser
       ? '浏览器数据同步已启用。跨设备传输由 Edge 处理。'
       : '使用期间会自动同步。在其他设备上使用同一 GitHub 账号授权，并输入同一个同步密码。';
-    $('sync-status').textContent = config ? syncMessage || (browser ? '浏览器数据同步' : '自动同步已启用') : '';
+    const status = config ? syncMessage || (browser ? '浏览器数据同步' : '自动同步已启用') : '';
+    $('sync-status').textContent = status;
+    $('sync-now').title = status ? '立即同步 · ' + status : '立即同步';
+    $('sync-strip').toggleAttribute('data-failed', syncMessage === '同步失败');
     updateSyncProvider();
   }
 
@@ -701,6 +703,7 @@ export function setupView(root, native, visibleCards) {
     feedback('export-feedback');
     renderSync();
     settingsDialog.showModal();
+    settingsDialog.querySelector('.dialog-body').scrollTop = 0;
   };
   $('gist-help').onclick = () => $('gist-help-dialog').showModal();
   settingsDialog.addEventListener('close', () => {
@@ -809,18 +812,6 @@ export function setupView(root, native, visibleCards) {
   listen(document, 'visibilitychange', () => { tick(); scheduleSync(); });
   const syncTimer = setInterval(() => scheduleSync(0), 60000);
   listen(window, 'pagehide', cancelImportRead);
-  $('install').onclick = async () => {
-    await installPrompt?.prompt();
-    installPrompt = null;
-    $('install').hidden = true;
-  };
-  native.watchInstallation(event => {
-    installPrompt = event;
-    $('install').hidden = false;
-  }, () => {
-    installPrompt = null;
-    $('install').hidden = true;
-  }, lifecycle.signal);
   if (vaultNeedsPassword()) updateLockScreen();
   else void openSession();
 

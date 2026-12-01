@@ -68,8 +68,6 @@ export class NativeTauri extends NativeWeb {
     return invoke('save_accounts', { contents });
   }
 
-  watchInstallation() {}
-
   log(level, event) {
     // Callers pass fixed diagnostic messages without vault data, tokens or raw errors.
     void (level === 'warn' ? warn(event) : info(event)).catch(() => {});
