@@ -1,7 +1,7 @@
 import { nextTick, shallowReactive } from 'vue';
 import { prepareAccountImport } from '../accounts.js';
 import { accountId, formatAccountsTxt, importTotpKey, normalizeAccount, parseImport, parseImportFile, totp } from '../otp.js';
-import { connectGist, gistId, syncGist } from '../gist.js';
+import { connectGist, syncGist } from '../gist.js';
 import { syncBrowser, syncPrefix } from '../browser-sync.js';
 import { equalRecords, isVaultChange, mergeRecords, nextTimestamp, openVault, orderedAccounts, vaultNeedsPassword } from '../vault.js';
 import { setupCardDrag } from './card-drag.js';
@@ -598,8 +598,8 @@ export function setupView(root, native, visibleCards) {
     const gist = state?.sync ? state.sync.provider !== 'browser' : $('provider').value === 'gist';
     $('gist-fields').hidden = !gist;
     $('gist-help').hidden = !gist;
-    const { token, gistId, syncPassword } = syncForm.elements;
-    token.disabled = gistId.disabled = syncPassword.disabled = !gist;
+    const { token, syncPassword } = syncForm.elements;
+    token.disabled = syncPassword.disabled = !gist;
     token.required = syncPassword.required = gist;
     $('provider-hint').textContent = gist
       ? 'Authenticator 会加密验证码密钥，并自动查找或创建非公开 Gist。'
@@ -752,8 +752,7 @@ export function setupView(root, native, visibleCards) {
           if (!data.token?.trim() || !data.syncPassword || data.syncPassword.trim().length < 3) {
             throw Error('请输入 GitHub PAT 和至少 3 个字符的同步密码。');
           }
-          config = { provider: 'gist', token: data.token.trim(), password: data.syncPassword,
-            id: data.gistId?.trim() ? gistId(data.gistId) : '' };
+          config = { provider: 'gist', token: data.token.trim(), password: data.syncPassword };
         }
         const next = await syncAccountRecords(owner, config, true);
         if (!next || owner !== session) return;

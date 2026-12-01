@@ -147,9 +147,6 @@ onBeforeUnmount(() => controller?.dispose());
                 <label for="token">GitHub PAT</label><input id="token" name="token" type="password" autocomplete="off" maxlength="512" placeholder="需具备 Gist 读写权限">
               </div>
               <div class="field">
-                <label for="gist-id">Gist ID 或链接（可选）</label><input id="gist-id" name="gistId" autocomplete="off" spellcheck="false">
-              </div>
-              <div class="field">
                 <label for="sync-password">同步密码</label><input id="sync-password" name="syncPassword" type="password" minlength="3" maxlength="256" autocomplete="off" aria-describedby="sync-hint">
                 <p id="sync-hint" class="hint">至少 3 个字符。同一 Gist 的所有设备使用同一个同步密码。</p>
               </div>
@@ -176,7 +173,7 @@ onBeforeUnmount(() => controller?.dispose());
         <p>Authenticator 会自动查找或创建非公开 Gist。先在 GitHub 创建一个个人访问令牌（PAT）来授权读写。</p>
         <ol>
           <li>登录 GitHub，在 Tokens (classic) 中创建令牌并勾选 <code>gist</code>。如果使用 Fine-grained token，将账号的 <strong>Gists</strong> 权限设为 <strong>Read and write</strong>。</li>
-          <li>生成后立即复制令牌，回到这里填写 GitHub PAT 和同步密码，再点「连接并同步」。</li>
+          <li>生成后立即复制令牌，回到这里填写 GitHub PAT 和同步密码，再点「启用同步」。</li>
         </ol>
         <p><a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Authenticator" target="_blank" rel="noopener noreferrer">打开 GitHub 令牌设置</a></p>
       </div>
