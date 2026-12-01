@@ -49,11 +49,10 @@ export async function syncBrowser(area, password, state, cache, saveMerged) {
   await saveMerged?.(records);
 
   const otherById = new Map(otherRecords.map(record => [record.id, record]));
-  const currentIds = new Set(current.map(record => record.id));
   // Each device writes its own key space. Keep prior published records until another
-  // revision replaces them, and publish local revisions peers do not already have.
-  const published = records.filter(record => currentIds.has(record.id) ||
-    JSON.stringify(record) !== JSON.stringify(otherById.get(record.id)));
+  // local revision replaces them. Do not write copies of changes peers already have.
+  const published = mergeRecords(current, records.filter(record =>
+    JSON.stringify(record) !== JSON.stringify(otherById.get(record.id))));
   if (Object.hasOwn(storage, name) ? equalRecords(published, current) : !published.length && remote.length) {
     return records;
   }
@@ -76,4 +75,5 @@ export async function syncBrowser(area, password, state, cache, saveMerged) {
     if (/quota/i.test(error.message)) throw Error('浏览器同步配额已满，账号仍保存在本机。');
     throw error;
   }
+  return records;
 }

@@ -1,14 +1,27 @@
 {
   "manifest_version": 3,
-  "name": "Authenticator",
+  "name": "__MSG_extensionName__",
   "version": "0.1.0",
-  "description": "Offline two-factor codes with encrypted browser or GitHub Gist sync.",
-  "permissions": ["storage"],
-  "optional_host_permissions": ["https://api.github.com/*"],
-  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "description": "__MSG_extensionDescription__",
+  "permissions": [
+    "storage"
+  ],
+  "optional_host_permissions": [
+    "https://api.github.com/*"
+  ],
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
   "action": {
     "default_popup": "index.html",
     "default_title": "Authenticator",
-    "default_icon": { "16": "icons/16.png", "32": "icons/32.png" }
-  }
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "default_locale": "zh_CN"
 }

@@ -1,0 +1,4 @@
+{
+  "extensionName": { "message": "Authenticator" },
+  "extensionDescription": { "message": "离线生成两步验证码，支持加密的浏览器数据同步和 GitHub Gist 同步。" }
+}

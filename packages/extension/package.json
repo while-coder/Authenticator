@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prebuild": "node scripts/icons.mjs",
     "build": "vite build",
-    "test": "node --test"
+    "test": "node --test",
+    "package": "npm run build && node scripts/package.mjs"
   },
   "dependencies": {
     "jsqr": "1.4.0"
