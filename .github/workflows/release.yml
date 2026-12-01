@@ -34,14 +34,39 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  bundle:
+  prepare-release:
     needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release-id: ${{ steps.release.outputs.id }}
+    steps:
+      - name: Prepare draft release
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          release=$(gh api --paginate "repos/$GH_REPO/releases" | jq -rs --arg tag "$TAG" 'flatten | map(select(.tag_name == $tag)) | first // empty')
+          if [[ -z "$release" ]]; then
+            id=$(gh api "repos/$GH_REPO/releases" -f tag_name="$TAG" -f name="Authenticator $TAG" -F draft=true --jq .id)
+          elif [[ $(jq -r '.draft' <<< "$release") == true ]]; then
+            id=$(jq -r '.id' <<< "$release")
+          else
+            echo '::error::A published release already exists for this tag.'
+            exit 1
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  bundle:
+    needs: prepare-release
     permissions:
       contents: write
     strategy:
       fail-fast: false
-      # The Tauri action merges each platform into the same release asset.
-      max-parallel: 1
       matrix:
         include:
           - os: windows-latest
@@ -107,11 +132,9 @@ jobs:
         with:
           projectPath: packages/app
           tauriScript: npm run tauri
-          tagName: ${{ github.ref_name }}
-          releaseName: Authenticator ${{ github.ref_name }}
-          releaseDraft: true
-          uploadUpdaterJson: true
-          updaterJsonPreferNsis: true
+          releaseId: ${{ needs.prepare-release.outputs.release-id }}
+          uploadUpdaterJson: false
+          uploadUpdaterSignatures: true
           args: ${{ matrix.args }} --config src-tauri/tauri.release.local.json -- --locked
 
   android:
@@ -261,7 +284,7 @@ jobs:
           path: dist
 
   publish:
-    needs: [bundle, android, ios, pwa]
+    needs: [prepare-release, bundle, android, ios, pwa]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -270,32 +293,53 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: Validate updater manifest and publish release
+      - name: Generate updater manifest and publish release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          RELEASE_ID: ${{ needs.prepare-release.outputs.release-id }}
         run: |
-          gh release download "$TAG" --pattern latest.json
+          gh api --paginate "repos/$GH_REPO/releases/$RELEASE_ID/assets" | jq -s 'add' > release-assets.json
+          gh release download "$TAG" --pattern '*.sig' --dir updater-signatures
           node <<'NODE'
-          const { version, platforms } = require('./latest.json');
+          const { readFileSync, writeFileSync } = require('node:fs');
+          const assets = require('./release-assets.json');
+          const { version } = require('./package.json');
           const { plugins } = require('./packages/app/src-tauri/tauri.conf.json');
           if ('v' + version !== process.env.TAG) throw new Error('Updater version does not match the tag.');
           // Minisign puts the 8-byte signing key ID immediately after its 2-byte algorithm.
           const pubkey = Buffer.from(Buffer.from(plugins.updater.pubkey, 'base64').toString().split('\n')[1], 'base64');
-          for (const key of ['windows-x86_64', 'darwin-aarch64', 'darwin-x86_64', 'linux-x86_64']) {
-            const entry = platforms?.[key];
-            if (!entry?.signature || !entry.url?.startsWith('https://')) {
-              throw new Error('Missing signed updater artifact for ' + key);
+          const bundles = [
+            ['-setup.exe', ['windows-x86_64', 'windows-x86_64-nsis']],
+            ['.app.tar.gz', ['darwin-aarch64', 'darwin-x86_64', 'darwin-universal',
+              'darwin-aarch64-app', 'darwin-x86_64-app', 'darwin-universal-app']],
+            ['.AppImage', ['linux-x86_64', 'linux-x86_64-appimage']],
+          ];
+          const platforms = {};
+          for (const [suffix, keys] of bundles) {
+            const matches = assets.filter(asset => asset.name.endsWith(suffix));
+            if (matches.length !== 1 || !matches[0].url?.startsWith('https://')) {
+              throw new Error(`Expected one updater asset ending in ${suffix}.`);
             }
-            const signatureLine = Buffer.from(entry.signature, 'base64').toString().split('\n')[1] || '';
+            const { name, url } = matches[0];
+            const encodedSignature = readFileSync(`updater-signatures/${name}.sig`, 'utf8');
+            const signatureLine = Buffer.from(encodedSignature, 'base64').toString().split('\n')[1] || '';
             const signature = Buffer.from(signatureLine, 'base64');
             if (pubkey.length !== 42 || signature.length !== 74 ||
                 !signature.subarray(2, 10).equals(pubkey.subarray(2, 10))) {
-              throw new Error('The updater signature for ' + key + ' was not made with the configured signing key.');
+              throw new Error(`The updater signature for ${name} was not made with the configured signing key.`);
+            }
+            for (const key of keys) {
+              platforms[key] = { signature: encodedSignature, url };
             }
           }
+          writeFileSync('latest.json', JSON.stringify({
+            version, notes: '', pub_date: new Date().toISOString(), platforms,
+          }, null, 2));
           NODE
+          gh release upload "$TAG" latest.json --clobber
           gh release edit "$TAG" --draft=false --latest
 
   deploy-pwa:
