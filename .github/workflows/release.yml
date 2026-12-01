@@ -13,57 +13,63 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  validate:
+  check:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      notes: ${{ steps.release.outputs.notes }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-tags: true
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+      - id: release
+        uses: while-coder/workflows/.github/actions/resolve-release-info@main
+        with:
+          tag-prefix: v
+          package-json: package.json
+          changelog: CHANGELOG.md
       - name: Validate release version
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
           node <<'NODE'
           const { assertVersions, readVersions } = require('./scripts/sync-versions.cjs');
           const { files, version } = readVersions();
           const config = require('./packages/app/src-tauri/tauri.conf.json');
           assertVersions(files, version);
-          if (config.version !== '../../../package.json' || process.env.GITHUB_REF !== 'refs/tags/v' + version) {
+          if (config.version !== '../../../package.json' || process.env.TAG !== 'v' + version) {
             throw new Error('Tauri must use the root package.json version and the release tag must match it.');
           }
           NODE
+          tag_commit=$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}" || true)
+          if [[ -n "$tag_commit" && "$tag_commit" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::The existing tag $TAG points at a different commit. Run on the tag or update it with npm run release."
+            exit 1
+          fi
       - run: npm ci
       - run: npm test
 
   prepare-release:
-    needs: validate
+    needs: check
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    outputs:
-      release-id: ${{ steps.release.outputs.id }}
     steps:
       - name: Recreate GitHub Release
         uses: while-coder/workflows/.github/actions/recreate-github-release@main
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ github.ref_name }}
+          tag: ${{ needs.check.outputs.tag }}
           target: ${{ github.sha }}
-          title: Authenticator ${{ github.ref_name }}
-          draft: 'true'
-      - name: Read draft release ID
-        id: release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          id=$(gh api --paginate "repos/$GH_REPO/releases" | jq -ers --arg tag "$TAG" \
-            'flatten | map(select(.tag_name == $tag and .draft)) | first | .id')
-          echo "id=$id" >> "$GITHUB_OUTPUT"
+          title: Authenticator ${{ needs.check.outputs.tag }}
+          notes: ${{ needs.check.outputs.notes }}
 
-  bundle:
-    needs: prepare-release
+  desktop:
+    needs: [check, prepare-release]
     permissions:
       contents: write
     strategy:
@@ -72,10 +78,16 @@ jobs:
         include:
           - os: windows-latest
             args: --bundles nsis
+            targets: ''
+          - os: windows-latest
+            args: --target aarch64-pc-windows-msvc --bundles nsis
+            targets: aarch64-pc-windows-msvc
           - os: macos-latest
             args: --target universal-apple-darwin --bundles app,dmg
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
           - os: ubuntu-22.04
             args: --bundles appimage
+            targets: ''
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -85,7 +97,7 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.targets }}
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -119,7 +131,8 @@ jobs:
             bundle: { createUpdaterArtifacts: true }
           }));
           NODE
-      - uses: tauri-apps/tauri-action@v1
+      # Match the asset naming expected by the shared updater workflow.
+      - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ fromJSON(secrets.BUILD_SIGNING_JSON || '{}').TAURI_SIGNING_PRIVATE_KEY || secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -127,13 +140,16 @@ jobs:
         with:
           projectPath: packages/app
           tauriScript: npm run tauri
-          releaseId: ${{ needs.prepare-release.outputs.release-id }}
-          uploadUpdaterJson: false
-          uploadUpdaterSignatures: true
+          tagName: ${{ needs.check.outputs.tag }}
+          releaseName: Authenticator ${{ needs.check.outputs.tag }}
+          releaseBody: ${{ needs.check.outputs.notes }}
+          releaseDraft: false
+          includeUpdaterJson: false
           args: ${{ matrix.args }} --config src-tauri/tauri.release.local.json -- --locked
 
   android:
-    needs: bundle
+    needs: [check, desktop]
+    if: ${{ !cancelled() && needs.desktop.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -202,7 +218,7 @@ jobs:
       - name: Upload Android packages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
           outputs=src-tauri/gen/android/app/build/outputs
           apk=$(find "$outputs/apk" -type f -name '*-release.apk' -print -quit)
@@ -218,7 +234,8 @@ jobs:
           gh release upload "$TAG" "Authenticator_${TAG#v}_android.apk" "Authenticator_${TAG#v}_android.aab" --clobber
 
   ios:
-    needs: bundle
+    needs: [check, desktop]
+    if: ${{ !cancelled() && needs.desktop.result == 'success' }}
     runs-on: macos-15
     permissions:
       contents: write
@@ -241,7 +258,7 @@ jobs:
       - name: Upload unsigned iOS IPA
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
           ipa=$(find src-tauri/gen/apple -type f -name '*.ipa' -print -quit)
           if [[ -z "$ipa" ]]; then
@@ -252,11 +269,27 @@ jobs:
           cp "$ipa" "$asset"
           gh release upload "$TAG" "$asset" --clobber
 
-  pwa:
-    needs: prepare-release
+  publish-manifest:
+    needs: [check, desktop, android, ios]
+    if: ${{ !cancelled() && needs.desktop.result == 'success' }}
+    permissions:
+      contents: write
+    uses: while-coder/workflows/.github/workflows/tauri-updater-manifest.yml@main
+    with:
+      product-prefix: Authenticator
+      tag-name: ${{ needs.check.outputs.tag }}
+      version: ${{ needs.check.outputs.version }}
+      release-notes: ${{ needs.check.outputs.notes }}
+    secrets: inherit
+
+  deploy-pwa:
+    needs: [check, prepare-release]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    concurrency:
+      group: deploy-pwa
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -269,32 +302,11 @@ jobs:
         working-directory: dist
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
           asset="$RUNNER_TEMP/Authenticator_${TAG#v}_pwa.zip"
           zip -qr "$asset" .
           gh release upload "$TAG" "$asset" --clobber
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pwa-dist
-          path: dist
-          if-no-files-found: error
-          overwrite: true
-
-  deploy-pwa:
-    needs: pwa
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: deploy-pwa
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          name: pwa-dist
-          path: dist
       - name: Publish PWA to gh-pages
         uses: peaceiris/actions-gh-pages@v4
         with:
@@ -303,10 +315,11 @@ jobs:
           publish_dir: dist
           user_name: github-actions[bot]
           user_email: github-actions[bot]@users.noreply.github.com
-          commit_message: Deploy PWA ${{ github.ref_name }}
+          commit_message: Deploy PWA ${{ needs.check.outputs.tag }}
 
-  publish:
-    needs: [prepare-release, bundle, android, ios, pwa]
+  release-extension:
+    name: Release Edge extension
+    needs: [check, prepare-release]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -315,51 +328,12 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: Generate updater manifest and publish release
-        shell: bash
+          cache: npm
+      - run: npm ci
+      - run: npm run package:extension
+      - name: Upload Edge extension ZIP to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-          RELEASE_ID: ${{ needs.prepare-release.outputs.release-id }}
-        run: |
-          gh api --paginate "repos/$GH_REPO/releases/$RELEASE_ID/assets" | jq -s 'add' > release-assets.json
-          gh release download "$TAG" --pattern '*.sig' --dir updater-signatures
-          node <<'NODE'
-          const { readFileSync, writeFileSync } = require('node:fs');
-          const assets = require('./release-assets.json');
-          const { version } = require('./package.json');
-          const { plugins } = require('./packages/app/src-tauri/tauri.conf.json');
-          if ('v' + version !== process.env.TAG) throw new Error('Updater version does not match the tag.');
-          // Minisign puts the 8-byte signing key ID immediately after its 2-byte algorithm.
-          const pubkey = Buffer.from(Buffer.from(plugins.updater.pubkey, 'base64').toString().split('\n')[1], 'base64');
-          const bundles = [
-            ['-setup.exe', ['windows-x86_64', 'windows-x86_64-nsis']],
-            ['.app.tar.gz', ['darwin-aarch64', 'darwin-x86_64', 'darwin-universal',
-              'darwin-aarch64-app', 'darwin-x86_64-app', 'darwin-universal-app']],
-            ['.AppImage', ['linux-x86_64', 'linux-x86_64-appimage']],
-          ];
-          const platforms = {};
-          for (const [suffix, keys] of bundles) {
-            const matches = assets.filter(asset => asset.name.endsWith(suffix));
-            if (matches.length !== 1 || !matches[0].url?.startsWith('https://')) {
-              throw new Error(`Expected one updater asset ending in ${suffix}.`);
-            }
-            const { name, url } = matches[0];
-            const encodedSignature = readFileSync(`updater-signatures/${name}.sig`, 'utf8');
-            const signatureLine = Buffer.from(encodedSignature, 'base64').toString().split('\n')[1] || '';
-            const signature = Buffer.from(signatureLine, 'base64');
-            if (pubkey.length !== 42 || signature.length !== 74 ||
-                !signature.subarray(2, 10).equals(pubkey.subarray(2, 10))) {
-              throw new Error(`The updater signature for ${name} was not made with the configured signing key.`);
-            }
-            for (const key of keys) {
-              platforms[key] = { signature: encodedSignature, url };
-            }
-          }
-          writeFileSync('latest.json', JSON.stringify({
-            version, notes: '', pub_date: new Date().toISOString(), platforms,
-          }, null, 2));
-          NODE
-          gh release upload "$TAG" latest.json --clobber
-          gh release edit "$TAG" --draft=false --latest
+          TAG: ${{ needs.check.outputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: gh release upload "$TAG" "packages/extension/store/generated/authenticator-edge-${VERSION}.zip" --clobber
