@@ -84,35 +84,53 @@ onBeforeUnmount(() => controller?.dispose());
     </main>
     <dialog id="import-dialog" aria-labelledby="import-title">
       <header class="dialog-head"><h2 id="import-title">添加账号</h2><button class="icon" aria-label="关闭" data-close data-icon="close" autofocus><UiIcon name="close" /></button></header>
-      <div class="dialog-body">
-        <div class="import-source">
+      <div id="import-methods" class="import-methods" role="tablist" aria-label="添加方式">
+        <button id="import-tab-qr" type="button" role="tab" aria-controls="import-panel-qr" aria-selected="true">二维码</button>
+        <button id="import-tab-transfer" type="button" role="tab" aria-controls="import-panel-transfer" aria-selected="false" tabindex="-1">文件与链接</button>
+        <button id="import-tab-manual" type="button" role="tab" aria-controls="import-panel-manual" aria-selected="false" tabindex="-1">手动输入</button>
+      </div>
+      <div id="import-body" class="dialog-body import-body">
+        <div id="import-panel-qr" class="import-panel" role="tabpanel" aria-labelledby="import-tab-qr">
+          <button id="camera" class="import-tile import-scan" type="button" aria-labelledby="camera-label" aria-describedby="camera-hint">
+            <span class="import-tile-icon"><UiIcon name="scan" /></span>
+            <span class="import-tile-copy">
+              <strong id="camera-label">扫描二维码</strong>
+              <span id="camera-hint">使用相机扫描设置码或迁移码</span>
+            </span>
+          </button>
+          <video id="video" muted playsinline hidden></video>
           <div class="import-options">
-            <button id="camera"><span data-icon="scan"><UiIcon name="scan" /></span>扫描二维码</button>
-            <button id="choose-image"><span data-icon="image"><UiIcon name="image" /></span>选择图片</button>
-            <button id="paste-image" hidden><span data-icon="clipboard"><UiIcon name="clipboard" /></span>粘贴截图</button>
-            <button id="choose-file" aria-describedby="file-hint"><span data-icon="file"><UiIcon name="file" /></span>导入文件</button>
+            <button id="choose-image" type="button"><UiIcon name="image" />选择图片</button>
+            <button id="paste-image" type="button" hidden><UiIcon name="clipboard" /><span id="paste-image-label">粘贴截图</span></button>
           </div>
           <input id="images" type="file" accept="image/*" multiple hidden>
-          <input id="import-file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
-          <p id="file-hint" class="hint">支持二维码图片及 TXT、JSON 文件。</p>
-          <video id="video" muted playsinline hidden></video>
         </div>
-        <form id="uri-form" class="field">
-          <label for="uri">设置或迁移链接</label>
-          <div class="inline-field"><textarea id="uri" name="uri" rows="2" placeholder="otpauth://…" required autocomplete="off" spellcheck="false" maxlength="65536"></textarea><button type="submit">导入</button></div>
-        </form>
-        <details class="manual-entry">
-          <summary>手动输入密钥</summary>
+        <div id="import-panel-transfer" class="import-panel" role="tabpanel" aria-labelledby="import-tab-transfer" hidden>
+          <button id="choose-file" class="import-tile" type="button" aria-labelledby="file-label" aria-describedby="file-hint">
+            <span class="import-tile-icon"><UiIcon name="file" /></span>
+            <span class="import-tile-copy">
+              <strong id="file-label">选择文件</strong>
+              <span id="file-hint">支持 TXT 和 JSON 备份</span>
+            </span>
+          </button>
+          <input id="import-file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
+          <form id="uri-form" class="field">
+            <label for="uri">设置或迁移链接</label>
+            <textarea id="uri" name="uri" rows="3" placeholder="otpauth://…" required autocomplete="off" spellcheck="false" maxlength="65536"></textarea>
+            <div class="dialog-actions"><button type="submit" class="primary">导入链接</button></div>
+          </form>
+        </div>
+        <div id="import-panel-manual" class="import-panel" role="tabpanel" aria-labelledby="import-tab-manual" hidden>
           <form id="manual-form">
             <div class="field"><label for="label">账号名</label><input id="label" name="label" required maxlength="200"></div>
-            <div class="field"><label for="issuer">服务名</label><input id="issuer" name="issuer" maxlength="200"></div>
-            <div class="field full-width"><label for="secret">Base32 密钥</label><input id="secret" name="secret" type="password" required autocomplete="off" maxlength="1024"></div>
+            <div class="field"><label for="issuer">服务名 <span class="optional">选填</span></label><input id="issuer" name="issuer" maxlength="200"></div>
+            <div class="field full-width"><label for="secret">Base32 密钥</label><input id="secret" name="secret" type="password" required autocomplete="off" spellcheck="false" maxlength="1024"></div>
             <TotpFields />
             <div class="dialog-actions full-width"><button type="submit" class="primary">添加账号</button></div>
           </form>
-        </details>
-        <p id="import-status" role="status" class="form-status"></p>
+        </div>
       </div>
+      <p id="import-status" role="status" class="form-status"></p>
     </dialog>
     <dialog id="settings-dialog" aria-labelledby="settings-title">
       <header class="dialog-head"><h2 id="settings-title">设置</h2><button class="icon" aria-label="关闭" data-close data-icon="close" autofocus><UiIcon name="close" /></button></header>

@@ -338,10 +338,50 @@ export function setupView(root, native, visibleCards) {
     }
   };
 
+  const importDialog = $('import-dialog');
+  const importTabs = [...$('import-methods').querySelectorAll('[role="tab"]')];
+
+  function selectImportTab(tab) {
+    if (tab.getAttribute('aria-selected') === 'true') return;
+    if (scanning) {
+      cancelImportRead();
+      feedback('import-status');
+    }
+    for (const item of importTabs) {
+      const isSelected = item === tab;
+      item.setAttribute('aria-selected', String(isSelected));
+      item.tabIndex = isSelected ? 0 : -1;
+      $(item.getAttribute('aria-controls')).hidden = !isSelected;
+    }
+    $('import-body').scrollTop = 0;
+  }
+
+  for (const [index, tab] of importTabs.entries()) {
+    listen(tab, 'click', () => {
+      selectImportTab(tab);
+      tab.focus();
+    });
+    listen(tab, 'keydown', event => {
+      const count = importTabs.length;
+      const next = {
+        ArrowLeft: (index + count - 1) % count,
+        ArrowRight: (index + 1) % count,
+        Home: 0,
+        End: count - 1,
+      }[event.key];
+      if (typeof next !== 'number' || importTabs[next].disabled) return;
+      event.preventDefault();
+      selectImportTab(importTabs[next]);
+      importTabs[next].focus();
+    });
+  }
+
   function showImport() {
     importReadSequence++;
     feedback('import-status');
-    $('import-dialog').showModal();
+    selectImportTab(importTabs[0]);
+    importDialog.showModal();
+    $('import-body').scrollTop = 0;
   }
   $('add').onclick = showImport;
   for (const button of root.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
@@ -362,7 +402,7 @@ export function setupView(root, native, visibleCards) {
     stream = null;
     $('video').srcObject = null;
     $('video').hidden = true;
-    $('camera').lastChild.textContent = '扫描二维码';
+    $('camera-label').textContent = '扫描二维码';
     if (cancelNativeScan) {
       void cancelNativeScan().catch(() => {});
       cancelNativeScan = null;
@@ -374,10 +414,12 @@ export function setupView(root, native, visibleCards) {
     stopCamera();
   }
 
-  $('import-dialog').addEventListener('close', () => {
+  importDialog.addEventListener('close', () => {
+    if (importDialog.open) return;
     cancelImportRead();
     batch = null;
-    for (const form of $('import-dialog').querySelectorAll('form')) form.reset();
+    for (const form of importDialog.querySelectorAll('form')) form.reset();
+    $('manual-form').querySelector('details').open = false;
     $('images').value = '';
     $('import-file').value = '';
   });
@@ -529,13 +571,18 @@ export function setupView(root, native, visibleCards) {
   }
 
   $('paste-image').hidden = !native.canReadClipboardFiles;
-  if (native.desktop) $('paste-image').lastChild.textContent = '粘贴截图或文件';
+  if (native.desktop) $('paste-image-label').textContent = '粘贴截图或文件';
   $('paste-image').onclick = pasteImports;
 
   $('camera').onclick = async () => {
-    if (scanning) { cancelImportRead(); return; }
+    if (scanning) {
+      cancelImportRead();
+      feedback('import-status');
+      return;
+    }
     const isCurrent = beginImportRead();
     scanning = true;
+    $('camera-label').textContent = '取消扫描';
     feedback('import-status', '正在打开相机…');
     try {
       if (native.qrScanner) {
@@ -556,7 +603,7 @@ export function setupView(root, native, visibleCards) {
       video.hidden = false;
       await video.play();
       if (!isCurrent()) return;
-      $('camera').lastChild.textContent = '关闭相机';
+      $('camera-label').textContent = '关闭相机';
       feedback('import-status', '请将二维码放在相机画面中。');
       const frame = async () => {
         if (!isCurrent() || !stream) return;

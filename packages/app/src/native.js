@@ -56,10 +56,6 @@ export class NativeTauri extends NativeWeb {
 
   async readClipboardFiles() {
     if (!this.desktop) return super.readClipboardFiles();
-    if (super.canReadClipboardFiles) {
-      const images = await super.readClipboardFiles().catch(() => []);
-      if (images.length) return images;
-    }
     const files = await invoke('read_import_clipboard');
     return files.map(({ name, mime, data }) => new File([decodeBytes(data)], name, { type: mime }));
   }
