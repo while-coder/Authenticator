@@ -1,8 +1,8 @@
 
 const prefix = 'authenticator-' + self.registration.scope + '-';
-const cacheName = prefix + "d64a8b6e9b9369c7362cd23511e16980a9a01610c819043ab9ec8e8de80da3e0";
+const cacheName = prefix + "64ca350c3981a05acc8cdfaa635ce87de73890df970ea4e9c3ef68ba6c776a07";
 self.addEventListener('install', event => event.waitUntil(
-  caches.open(cacheName).then(cache => cache.addAll(["./","./index.html","./manifest.webmanifest","./icon-192.png","./icon-512.png","./apple-touch-icon.png","./assets/vault-BmHYDZi0.css","./assets/index-C4aI_w05.js","./assets/native-BKbiRLxx.js","./assets/vault-DHwTr9Nm.js","./assets/dist-js-kfvInvXn.js","./assets/dist-js-Dg1mGIDL.js","./assets/dist-js-CcSP1ARR.js"]))
+  caches.open(cacheName).then(cache => cache.addAll(["./","./index.html","./manifest.webmanifest","./icon-192.png","./icon-512.png","./apple-touch-icon.png","./assets/vault-DRyZAQVJ.css","./assets/index-B5z-zTxY.js","./assets/native-xQY1lQyf.js","./assets/vault-ptFxn9YH.js","./assets/dist-js-CEE8wLK8.js","./assets/dist-js-BPR8gjgx.js","./assets/dist-js-D4epncdL.js"]))
 ));
 self.addEventListener('activate', event => event.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith(prefix) && key !== cacheName)
