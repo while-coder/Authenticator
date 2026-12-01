@@ -21,8 +21,7 @@ jobs:
       notes: ${{ steps.release.outputs.notes }}
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-tags: true
+
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -45,8 +44,13 @@ jobs:
             throw new Error('Tauri must use the root package.json version and the release tag must match it.');
           }
           NODE
-          tag_commit=$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}" || true)
-          if [[ -n "$tag_commit" && "$tag_commit" != "$(git rev-parse HEAD)" ]]; then
+      - name: Check existing tag for manual releases
+        if: github.ref_type != 'tag'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          tag_commit=$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -1 | cut -f1)
+          if [[ -n "$tag_commit" && "$tag_commit" != "$GITHUB_SHA" ]]; then
             echo "::error::The existing tag $TAG points at a different commit. Run on the tag or update it with npm run release."
             exit 1
           fi
@@ -67,6 +71,7 @@ jobs:
           target: ${{ github.sha }}
           title: Authenticator ${{ needs.check.outputs.tag }}
           notes: ${{ needs.check.outputs.notes }}
+          draft: 'false'
 
   desktop:
     needs: [check, prepare-release]
